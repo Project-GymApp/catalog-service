@@ -1,0 +1,22 @@
+import { Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AppConfig } from '../config/app-config';
+import { ObservabilityModule } from '../observability/observability.module';
+import { Scheduler } from './scheduler';
+
+/** The promotion scheduler, once per process, in the core; stopped before the pool closes. */
+@Module({ imports: [ObservabilityModule], providers: [Scheduler], exports: [Scheduler] })
+export class SchedulerModule implements OnApplicationBootstrap, OnModuleDestroy {
+  constructor(
+    private readonly scheduler: Scheduler,
+    private readonly config: ConfigService<AppConfig, true>,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    this.scheduler.start(this.config.get('SCHEDULER_INTERVAL_MS', { infer: true }));
+  }
+
+  onModuleDestroy(): void {
+    this.scheduler.stop();
+  }
+}

@@ -1,0 +1,78 @@
+import { Injectable } from '@nestjs/common';
+import { asSystem, withTenant } from '../database/db';
+import { announce } from '../messaging/outbox';
+import { Logger, errorCode } from '../observability/logging';
+import { Metrics } from '../observability/metrics';
+
+/**
+ * Announces promotions' starts and ends when they happen (FR-020, research
+ * R-306). Due rows are found across gyms in the untenanted schedule; each is
+ * then claimed and announced inside its own gym's scope, in one transaction:
+ * the claim (`announced_at`) and the outbox row commit together, and a row
+ * already claimed - by an early end or another instance - is skipped. So each
+ * start and end is announced exactly once.
+ */
+const BATCH = 100;
+
+interface Due {
+  promotion_id: string;
+  kind: 'START' | 'END';
+  tenant_id: string;
+}
+
+@Injectable()
+export class Scheduler {
+  private timer?: NodeJS.Timeout;
+  private running = false;
+  private readonly log = new Logger('scheduler');
+
+  constructor(private readonly metrics: Metrics) {}
+
+  start(intervalMs: number): void {
+    void this.tick();
+    this.timer = setInterval(() => void this.tick(), intervalMs);
+    this.timer.unref?.();
+  }
+
+  stop(): void {
+    clearInterval(this.timer);
+  }
+
+  async tick(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const { rows } = await asSystem((tx) =>
+        tx.query<Due>(
+          `SELECT promotion_id, kind, tenant_id FROM promotion_schedule
+            WHERE announced_at IS NULL AND due_at <= now() ORDER BY due_at LIMIT $1`,
+          [BATCH],
+        ),
+      );
+      for (const due of rows) await this.announceOne(due);
+    } catch (err) {
+      this.log.warn('scheduler pass failed', { detail: errorCode(err) });
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async announceOne(due: Due): Promise<void> {
+    await withTenant(due.tenant_id, async (tx) => {
+      const claimed = await tx.query(
+        `UPDATE promotion_schedule SET announced_at = now()
+          WHERE promotion_id = $1 AND kind = $2 AND announced_at IS NULL AND due_at <= now()`,
+        [due.promotion_id, due.kind],
+      );
+      if (claimed.rowCount !== 1) return;
+      const { rows } = await tx.query<{ name: string }>('SELECT name FROM promotions WHERE id = $1', [due.promotion_id]);
+      await announce(tx, {
+        tenantId: due.tenant_id,
+        eventType: due.kind === 'START' ? 'catalog.promotion.started' : 'catalog.promotion.ended',
+        actorStaffId: null,
+        payload: due.kind === 'START' ? { promotionId: due.promotion_id, name: rows[0]?.name ?? null } : { promotionId: due.promotion_id },
+      });
+    });
+    this.metrics.windowAnnounced(due.kind);
+  }
+}

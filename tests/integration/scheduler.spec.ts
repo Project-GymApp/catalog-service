@@ -25,6 +25,9 @@ describe('promotion scheduler (US6)', () => {
       expect(final.map((e) => e.eventType)).toEqual(['catalog.promotion.started', 'catalog.promotion.ended']);
       expect(final.every((e) => e.actorType === 'SYSTEM' && e.actorStaffId === null)).toBe(true);
       expect(both![0].payload).toEqual({ promotionId: promo.promotionId, name: 'Relámpago' });
+      // Dated at the window's own start and end, not at announcement.
+      const created = (await gym.call('GET', `/api/v1/promotions/${promo.promotionId}`)).body;
+      expect(final.map((e) => e.occurredAt)).toEqual([created.startsAt, created.endsAt]);
     } finally {
       await Promise.all([one.stop(), two.stop()]);
     }
@@ -46,6 +49,8 @@ describe('promotion scheduler (US6)', () => {
       const events = await outbox(gym.tenantId);
       expect(windows(events, running.promotionId).map((e) => [e.eventType, e.actorType])).toEqual([
         ['catalog.promotion.started', 'SYSTEM'], ['catalog.promotion.ended', 'STAFF']]);
+      const [started, ended] = windows(events, running.promotionId);
+      expect(new Date(started.occurredAt as string) < new Date(ended.occurredAt as string)).toBe(true);
       expect(windows(events, scheduled.promotionId).map((e) => [e.eventType, e.actorType])).toEqual([['catalog.promotion.ended', 'STAFF']]);
     } finally {
       await service.stop();

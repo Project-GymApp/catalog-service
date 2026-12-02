@@ -22,11 +22,13 @@ export interface Announcement {
   /** The acting staff member; null for the scheduler (a SYSTEM action). */
   readonly actorStaffId: string | null;
   readonly payload: Record<string, unknown>;
+  /** When it happened, if not now - a promotion's window opened or closed at its own time (001 events.md, occurredAt). */
+  readonly occurredAt?: Date;
 }
 
 export async function announce(tx: Tx, a: Announcement): Promise<string> {
   const eventId = randomUUID();
-  const occurredAt = new Date();
+  const occurredAt = a.occurredAt ?? new Date();
   const envelope = {
     eventId,
     eventType: a.eventType,

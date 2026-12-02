@@ -18,6 +18,7 @@ interface Due {
   promotion_id: string;
   kind: 'START' | 'END';
   tenant_id: string;
+  due_at: Date;
 }
 
 @Injectable()
@@ -44,7 +45,7 @@ export class Scheduler {
     try {
       const { rows } = await asSystem((tx) =>
         tx.query<Due>(
-          `SELECT promotion_id, kind, tenant_id FROM promotion_schedule
+          `SELECT promotion_id, kind, tenant_id, due_at FROM promotion_schedule
             WHERE announced_at IS NULL AND due_at <= now() ORDER BY due_at LIMIT $1`,
           [BATCH],
         ),
@@ -70,6 +71,10 @@ export class Scheduler {
         tenantId: due.tenant_id,
         eventType: due.kind === 'START' ? 'catalog.promotion.started' : 'catalog.promotion.ended',
         actorStaffId: null,
+        // Dated when the window opened or closed, not when this pass noticed:
+        // a promotion ended early before its start was announced still reads
+        // started-then-ended in every trail.
+        occurredAt: due.due_at,
         payload: due.kind === 'START' ? { promotionId: due.promotion_id, name: rows[0]?.name ?? null } : { promotionId: due.promotion_id },
       });
     });

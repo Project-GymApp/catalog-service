@@ -51,6 +51,9 @@ describe('promotion scheduler (US6)', () => {
         ['catalog.promotion.started', 'SYSTEM'], ['catalog.promotion.ended', 'STAFF']]);
       const [started, ended] = windows(events, running.promotionId);
       expect(new Date(started.occurredAt as string) < new Date(ended.occurredAt as string)).toBe(true);
+      // Its window opened ten seconds before it was created: it started when it was created, not before.
+      const created = (await gym.call('GET', `/api/v1/promotions/${running.promotionId}`)).body;
+      expect(new Date(started.occurredAt as string) > new Date(created.startsAt)).toBe(true);
       expect(windows(events, scheduled.promotionId).map((e) => [e.eventType, e.actorType])).toEqual([['catalog.promotion.ended', 'STAFF']]);
     } finally {
       await service.stop();

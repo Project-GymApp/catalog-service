@@ -66,7 +66,12 @@ export class Scheduler {
         [due.promotion_id, due.kind],
       );
       if (claimed.rowCount !== 1) return;
-      const { rows } = await tx.query<{ name: string }>('SELECT name FROM promotions WHERE id = $1', [due.promotion_id]);
+      // The window's own moment - but never before the promotion existed: one
+      // created with a window already open started when it was created.
+      const { rows } = await tx.query<{ name: string; occurred_at: Date }>(
+        'SELECT name, GREATEST($2::timestamptz, created_at) AS occurred_at FROM promotions WHERE id = $1',
+        [due.promotion_id, due.due_at],
+      );
       await announce(tx, {
         tenantId: due.tenant_id,
         eventType: due.kind === 'START' ? 'catalog.promotion.started' : 'catalog.promotion.ended',
@@ -74,7 +79,7 @@ export class Scheduler {
         // Dated when the window opened or closed, not when this pass noticed:
         // a promotion ended early before its start was announced still reads
         // started-then-ended in every trail.
-        occurredAt: due.due_at,
+        occurredAt: rows[0]?.occurred_at ?? due.due_at,
         payload: due.kind === 'START' ? { promotionId: due.promotion_id, name: rows[0]?.name ?? null } : { promotionId: due.promotion_id },
       });
     });

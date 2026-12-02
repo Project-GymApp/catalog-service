@@ -1,0 +1,73 @@
+# Virtue Catalog Service
+
+What each gym sells: plans with a duration and a price, offered at branches, and promotions reached by
+a coupon code. Owners manage them through a staff API; Membership & Billing buys from them through C8
+(one plan's complete terms, with the promotion a code gives) and C9 (what a branch sells).
+
+Specification: `specs/007-catalog-service` in the Virtue SaaS repository (`spec.md`, `plan.md`,
+`research.md` R-301-R-314, `data-model.md`, `contracts/`, `quickstart.md`).
+
+## Architecture
+
+NestJS 11 on Node 24 · PostgreSQL through `pg` (no ORM) · RabbitMQ through `amqplib` · `jose` ·
+`@nestjs/config`, `class-validator`, `@nestjs/terminus`, `prom-client`.
+
+| Port | Surface |
+|---|---|
+| `8086` | `/api/v1/plans`, `/api/v1/promotions` (staff sessions, four permissions) · `/internal/v1/plans/{id}/purchasable-terms` (C8), `/internal/v1/branches/{id}/plans` (C9) - C21 service tokens |
+| `8186` | `/health/live`, `/health/ready` (own database; no promotion start or end overdue), `/metrics` |
+
+```text
+src/
+  plans/          plans and offerings; price floor against fixed discounts
+  promotions/     promotions as codes; the scheduler announcing starts and ends
+  purchasable/    C8 and C9
+  offerings/      Organization's C5, forwarding the staff session
+  security/       staff sessions + @RequiresPermission; C21 service tokens; Auth's key set
+  messaging/      outbox, relay, broker (exchange virtue.catalog)
+  database/  health/  observability/  common/  config/
+migrations/       001 roles · 002 plans · 003 promotions (code-overlap constraint) · 004 outbox
+```
+
+## What this service must never have
+
+1. **A DELETE** - in a grant, a statement or a route. Plans are archived, promotions ended,
+   associations switched off. `tests/isolation/isolation.spec.ts`, `tests/architecture/`.
+2. **A copy of a sale.** Nothing here records what was sold; C8 hands out a snapshot and forgets it.
+3. **Two promotions sharing a code in overlapping windows** - refused by an exclusion constraint, not
+   code. `tests/integration/codes.spec.ts` races five creates.
+4. **An invalid code answered as "no promotion".** C8 refuses it, one way for every reason.
+
+## Local development
+
+```bash
+pnpm install
+docker compose up -d          # PostgreSQL on 5437, RabbitMQ on 5672
+cp .env.example .env
+pnpm migrate
+pnpm start:dev
+```
+
+With the other services: Virtue SaaS `platform/README.md`. The four permissions (`plans.read`,
+`plans.write`, `promotions.read`, `promotions.write`) come from Auth's migration 007.
+
+### Tests
+
+```bash
+TEST_DB_URL=postgres://catalog_owner:owner_password@127.0.0.1:55440/catalog \
+TEST_AMQP_URL=amqp://virtue:virtue@127.0.0.1:5672/catalog-test pnpm test
+```
+
+Use `127.0.0.1`, not `localhost` (IPv6 on Windows). A broker vhost is enough. The Audit-compatibility
+test reads `AUDIT_REPO` (default sibling); a missing repository fails it.
+
+## Bounds
+
+| Bound | Value |
+|---|---|
+| C8 | under 1 s |
+| Promotion start/end announced | within one scheduler interval (`SCHEDULER_INTERVAL_MS`, 60 s) |
+| Organization (C5) | 2 s, one attempt; no answer refuses the change |
+| Codes | 3-30 letters, digits, hyphens; case and surrounding spaces ignored |
+
+Operations: [`docs/operations.md`](docs/operations.md). Security notes: [`SECURITY.md`](SECURITY.md).

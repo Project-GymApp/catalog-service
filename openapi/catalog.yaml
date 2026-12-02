@@ -1,0 +1,147 @@
+openapi: 3.1.0
+info:
+  title: Virtue Catalog Service
+  version: 1.0.0
+  description: >
+    What each gym sells (specs/007-catalog-service). Staff API under /api/v1 with a staff session;
+    C8 and C9 under /internal/v1 with a 001 C21 service token (audience catalog). Nothing is ever deleted.
+servers:
+  - url: http://catalog-service:8086
+paths:
+  /api/v1/plans:
+    get:
+      operationId: listPlans
+      security: [{ session: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, ARCHIVED] } }
+        - { name: branchId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { $ref: '#/components/parameters/limit' }
+        - { $ref: '#/components/parameters/cursor' }
+      responses: { '200': { $ref: '#/components/responses/PlanPage' }, '401': { $ref: '#/components/responses/Problem' }, '403': { $ref: '#/components/responses/Problem' } }
+    post:
+      operationId: createPlan
+      security: [{ session: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PlanInput' } } } }
+      responses: { '201': { $ref: '#/components/responses/Plan' }, '400': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' }, '503': { $ref: '#/components/responses/Problem' } }
+  /api/v1/plans/{id}:
+    get:
+      operationId: getPlan
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { $ref: '#/components/responses/Plan' }, '404': { $ref: '#/components/responses/Problem' } }
+    patch:
+      operationId: updatePlan
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/ifMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PlanChange' } } } }
+      responses: { '200': { $ref: '#/components/responses/Plan' }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '412': { $ref: '#/components/responses/Problem' }, '428': { $ref: '#/components/responses/Problem' } }
+  /api/v1/plans/{id}/archive:
+    post:
+      operationId: archivePlan
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/ifMatch' }]
+      responses: { '200': { $ref: '#/components/responses/Plan' }, '404': { $ref: '#/components/responses/Problem' }, '412': { $ref: '#/components/responses/Problem' } }
+  /api/v1/plans/{id}/reactivate:
+    post:
+      operationId: reactivatePlan
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/ifMatch' }]
+      responses: { '200': { $ref: '#/components/responses/Plan' }, '404': { $ref: '#/components/responses/Problem' }, '412': { $ref: '#/components/responses/Problem' } }
+  /api/v1/plans/{id}/promotions:
+    get:
+      operationId: planPromotions
+      summary: Scheduled and running promotions on a plan, with code and requirement
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: '{ items: Promotion[] }' }, '404': { $ref: '#/components/responses/Problem' } }
+  /api/v1/promotions:
+    get:
+      operationId: listPromotions
+      security: [{ session: [] }]
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [scheduled, running, finished] } }
+        - { name: planId, in: query, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/limit' }
+        - { $ref: '#/components/parameters/cursor' }
+      responses: { '200': { description: '{ items: Promotion[], nextCursor }' } }
+    post:
+      operationId: createPromotion
+      security: [{ session: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PromotionInput' } } } }
+      responses: { '201': { description: Promotion }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /api/v1/promotions/{id}:
+    get:
+      operationId: getPromotion
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: Promotion }, '404': { $ref: '#/components/responses/Problem' } }
+    patch:
+      operationId: updatePromotion
+      summary: Only while scheduled
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/ifMatch' }]
+      responses: { '200': { description: Promotion }, '409': { $ref: '#/components/responses/Problem' }, '412': { $ref: '#/components/responses/Problem' } }
+  /api/v1/promotions/{id}/end:
+    post:
+      operationId: endPromotion
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/ifMatch' }]
+      responses: { '200': { description: Promotion }, '409': { $ref: '#/components/responses/Problem' }, '412': { $ref: '#/components/responses/Problem' } }
+  /internal/v1/plans/{planId}/purchasable-terms:
+    get:
+      operationId: purchasableTerms
+      summary: C8 - see contracts/purchasable-terms.md
+      security: [{ serviceToken: [] }]
+      parameters:
+        - { name: planId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/tenant' }
+        - { name: branchId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: at, in: query, schema: { type: string, format: date-time } }
+        - { name: code, in: query, schema: { type: string } }
+      responses: { '200': { description: Terms }, '404': { $ref: '#/components/responses/Problem' }, '409': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
+  /internal/v1/branches/{branchId}/plans:
+    get:
+      operationId: branchPlans
+      summary: C9
+      security: [{ serviceToken: [] }]
+      parameters:
+        - { name: branchId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/tenant' }
+        - { $ref: '#/components/parameters/limit' }
+        - { $ref: '#/components/parameters/cursor' }
+      responses: { '200': { description: '{ items, nextCursor }' } }
+components:
+  securitySchemes:
+    session: { type: http, scheme: bearer, bearerFormat: 'Staff session (001 tokens.md)' }
+    serviceToken: { type: http, scheme: bearer, bearerFormat: 'Service token (001 C21, aud catalog)' }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    ifMatch: { name: If-Match, in: header, required: true, schema: { type: string }, description: 'The ETag (version) last read' }
+    tenant: { name: X-Virtue-Tenant-Id, in: header, required: true, schema: { type: string, format: uuid } }
+    limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    cursor: { name: cursor, in: query, schema: { type: string } }
+  responses:
+    Plan: { description: A plan, headers: { ETag: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } } }
+    PlanPage: { description: '{ items: Plan[], nextCursor }' }
+    Problem: { description: "001's problem details", content: { application/problem+json: { schema: { type: object, required: [type, title, status] } } } }
+  schemas:
+    Plan:
+      type: object
+      properties:
+        planId: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        durationValue: { type: integer }
+        durationUnit: { type: string, enum: [DAY, WEEK, MONTH, YEAR] }
+        basePrice: { type: number }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        branchIds: { type: array, items: { type: string, format: uuid } }
+        version: { type: integer }
+    PlanInput:
+      type: object
+      required: [name, durationValue, durationUnit, basePrice, branchIds]
+    PlanChange: { type: object }
+    PromotionInput:
+      type: object
+      required: [name, code, discountType, discountValue, startsAt, endsAt, planIds]

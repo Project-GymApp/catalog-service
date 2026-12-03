@@ -54,11 +54,12 @@ With the other services: Virtue SaaS `platform/README.md`. The four permissions 
 ### Tests
 
 ```bash
-TEST_DB_URL=postgres://catalog_owner:owner_password@127.0.0.1:55440/catalog \
+TEST_DB_URL=postgres://catalog_owner:owner_password@127.0.0.1:55439/catalog \
 TEST_AMQP_URL=amqp://virtue:virtue@127.0.0.1:5672/catalog-test pnpm test
 ```
 
-Use `127.0.0.1`, not `localhost` (IPv6 on Windows). A broker vhost is enough. The Audit-compatibility
+Use `127.0.0.1`, not `localhost` (IPv6 on Windows). A broker vhost is enough; never the default
+one, which the running platform consumes. Virtue SaaS `platform/README.md` creates `catalog-test`. The Audit-compatibility
 test reads `AUDIT_REPO` (default sibling); a missing repository fails it.
 
 ## Bounds

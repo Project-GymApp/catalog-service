@@ -21,8 +21,10 @@ describe('broker outage (US6)', () => {
       expect((await gym.call('PATCH', `/api/v1/plans/${plan.planId}`, { description: 'durante la caída' }, { 'If-Match': '"1"' })).status).toBe(200);
 
       await mq.up();
+      // Each drain takes only what arrived since the last: keep them all.
+      const got: Awaited<ReturnType<EventListener['drain']>> = [];
       const mine = await waitFor(async () => {
-        const got = (await listener.drain()).filter((e) => e.body.tenantId === gym.tenantId);
+        got.push(...(await listener.drain()).filter((e) => e.body.tenantId === gym.tenantId));
         return got.length >= 2 ? got : undefined;
       }, 30_000, 500);
       expect(mine!.map((e) => e.routingKey)).toEqual(['catalog.plan.created', 'catalog.plan.updated']);

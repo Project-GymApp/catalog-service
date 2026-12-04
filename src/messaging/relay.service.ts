@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { asSystem } from '../database/db';
 import { Logger, errorCode } from '../observability/logging';
 import { Metrics } from '../observability/metrics';
-import { Broker } from './broker';
+import { BrokerService } from './broker.service';
 
 /**
  * Drains the outbox in occurrence order, marking a row published only after the
@@ -13,13 +13,13 @@ import { Broker } from './broker';
 const BATCH = 100;
 
 @Injectable()
-export class Relay {
+export class RelayService {
   private timer?: NodeJS.Timeout;
   private running = false;
   private readonly log = new Logger('relay');
 
   constructor(
-    private readonly broker: Broker,
+    private readonly broker: BrokerService,
     private readonly metrics: Metrics,
   ) {}
 

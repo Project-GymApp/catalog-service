@@ -3,8 +3,8 @@ import { Injectable } from '@nestjs/common';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
 import { ApiError } from '../common/errors/api-error';
 import { type Tx, withTenant } from '../database/db';
-import { announce } from '../messaging/outbox';
-import { OrganizationClient } from '../offerings/organization.client';
+import { OrganizationClient } from '../clients/organization.client';
+import { OutboxService } from '../messaging/outbox.service';
 import type { Session } from '../common/interfaces/session.interface';
 import type { CreatePlanDto } from './dto/create-plan.dto';
 import type { ListPlansDto } from './dto/list-plans.dto';
@@ -35,7 +35,10 @@ const nameTaken = () => ApiError.conflict('name-taken', 'This gym already has a 
  */
 @Injectable()
 export class PlansService {
-  constructor(private readonly organization: OrganizationClient) {}
+  constructor(
+    private readonly organization: OrganizationClient,
+    private readonly outbox: OutboxService,
+  ) {}
 
   async list(session: Session, q: ListPlansDto): Promise<{ items: PlanView[]; nextCursor: string | null }> {
     const limit = q.limit ?? 50;
@@ -79,7 +82,7 @@ export class PlansService {
         for (const branchId of dto.branchIds) {
           await tx.query('INSERT INTO plan_branches (tenant_id, plan_id, branch_id) VALUES ($1, $2, $3)', [session.tenantId, id, branchId]);
         }
-        await announce(tx, {
+        await this.outbox.announce(tx, {
           tenantId: session.tenantId,
           eventType: 'catalog.plan.created',
           actorStaffId: session.staffId,
@@ -142,7 +145,7 @@ export class PlansService {
           [planId, dto.name ?? null, dto.description !== undefined, dto.description ?? null, dto.durationValue ?? null,
             dto.durationUnit ?? null, dto.basePrice ?? null, version],
         );
-        await announce(tx, {
+        await this.outbox.announce(tx, {
           tenantId: session.tenantId,
           eventType: 'catalog.plan.updated',
           actorStaffId: session.staffId,
@@ -163,7 +166,7 @@ export class PlansService {
       if (row.status === status) return (await this.withBranches(tx, [row]))[0];
       if (row.version !== version) throw ApiError.preconditionFailed();
       await tx.query('UPDATE plans SET status = $2, version = version + 1, updated_at = now() WHERE id = $1', [planId, status]);
-      await announce(tx, {
+      await this.outbox.announce(tx, {
         tenantId: session.tenantId,
         eventType: status === 'ARCHIVED' ? 'catalog.plan.archived' : 'catalog.plan.reactivated',
         actorStaffId: session.staffId,

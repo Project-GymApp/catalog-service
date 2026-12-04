@@ -9,7 +9,7 @@ export const CATALOG_EXCHANGE = 'virtue.catalog';
  * broker down, and events wait in the outbox (FR-019). A drop schedules a
  * reconnect. A publish resolves only on the broker's confirm.
  */
-export class Broker {
+export class BrokerService {
   private connection?: ChannelModel;
   private channel?: ConfirmChannel;
   private stopped = false;

@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
 import { ApiError } from '../common/errors/api-error';
 import { type Tx, withTenant } from '../database/db';
-import { announce } from '../messaging/outbox';
+import { OutboxService } from '../messaging/outbox.service';
 import type { Session } from '../common/interfaces/session.interface';
 import type { CreatePromotionDto } from './dto/create-promotion.dto';
 import type { ListPromotionsDto } from './dto/list-promotions.dto';
@@ -50,6 +50,8 @@ const overlaps = () => ApiError.conflict('code-overlaps', 'Another promotion use
  */
 @Injectable()
 export class PromotionsService {
+  constructor(private readonly outbox: OutboxService) {}
+
   async list(session: Session, q: ListPromotionsDto): Promise<{ items: PromotionView[]; nextCursor: string | null }> {
     const limit = q.limit ?? 50;
     const after = decodeCursor(q.cursor);
@@ -186,7 +188,7 @@ export class PromotionsService {
         `UPDATE promotion_schedule SET announced_at = now() WHERE promotion_id = $1 AND announced_at IS NULL AND (kind = 'END' OR $2::boolean)`,
         [id, state === 'scheduled'],
       );
-      await announce(tx, { tenantId: session.tenantId, eventType: 'catalog.promotion.ended', actorStaffId: session.staffId, payload: { promotionId: id } });
+      await this.outbox.announce(tx, { tenantId: session.tenantId, eventType: 'catalog.promotion.ended', actorStaffId: session.staffId, payload: { promotionId: id } });
       return (await this.views(tx, [await this.find(tx, id)]))[0];
     });
   }

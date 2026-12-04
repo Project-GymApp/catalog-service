@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { asSystem, withTenant } from '../database/db';
-import { announce } from '../messaging/outbox';
+import { OutboxService } from '../messaging/outbox.service';
 import { Logger, errorCode } from '../observability/logging';
 import { Metrics } from '../observability/metrics';
 
@@ -22,12 +22,15 @@ interface Due {
 }
 
 @Injectable()
-export class Scheduler {
+export class PromotionScheduler {
   private timer?: NodeJS.Timeout;
   private running = false;
   private readonly log = new Logger('scheduler');
 
-  constructor(private readonly metrics: Metrics) {}
+  constructor(
+    private readonly metrics: Metrics,
+    private readonly outbox: OutboxService,
+  ) {}
 
   start(intervalMs: number): void {
     void this.tick();
@@ -72,7 +75,7 @@ export class Scheduler {
         'SELECT name, GREATEST($2::timestamptz, created_at) AS occurred_at FROM promotions WHERE id = $1',
         [due.promotion_id, due.due_at],
       );
-      await announce(tx, {
+      await this.outbox.announce(tx, {
         tenantId: due.tenant_id,
         eventType: due.kind === 'START' ? 'catalog.promotion.started' : 'catalog.promotion.ended',
         actorStaffId: null,

@@ -1,44 +1,39 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, In, IsNull, Not } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
 import { ApiError } from '../common/errors/api-error';
+import type { Session } from '../common/interfaces/session.interface';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxService } from '../messaging/outbox.service';
-import type { Session } from '../common/interfaces/session.interface';
+import { Plan } from '../plans/entities/plan.entity';
 import type { CreatePromotionDto } from './dto/create-promotion.dto';
 import type { ListPromotionsDto } from './dto/list-promotions.dto';
 import type { UpdatePromotionDto } from './dto/update-promotion.dto';
+import { PromotionPlan } from './entities/promotion-plan.entity';
+import { PromotionSchedule } from './entities/promotion-schedule.entity';
+import { Promotion } from './entities/promotion.entity';
 import type { PromotionState } from './interfaces/promotion-state.interface';
 import type { PromotionView } from './interfaces/promotion-view.interface';
 
-interface Row {
-  id: string;
-  name: string;
-  code: string;
-  requirement: string | null;
-  discount_type: 'PERCENTAGE' | 'FIXED';
-  discount_value: string;
-  starts_at: Date;
-  ends_at: Date;
-  ended_at: Date | null;
-  version: number;
-}
-
 /** A row's window end: its planned end, or when it was ended early. */
-export const effectiveEnd = (r: { ends_at: Date; ended_at: Date | null }): Date =>
-  r.ended_at && r.ended_at < r.ends_at ? r.ended_at : r.ends_at;
+const effectiveEnd = (r: Promotion): Date => (r.endedAt && r.endedAt < r.endsAt ? r.endedAt : r.endsAt);
 
-export function stateOf(r: Row, now = new Date()): PromotionState {
-  if (now < r.starts_at && !r.ended_at) return 'scheduled';
-  return now < effectiveEnd(r) && now >= r.starts_at ? 'running' : 'finished';
+function stateOf(r: Promotion, now = new Date()): PromotionState {
+  if (now < r.startsAt && !r.endedAt) return 'scheduled';
+  return now < effectiveEnd(r) && now >= r.startsAt ? 'running' : 'finished';
 }
 
-const STATE_SQL: Record<PromotionState, string> = {
-  scheduled: 'p.starts_at > now() AND p.ended_at IS NULL',
-  running: 'p.starts_at <= now() AND LEAST(p.ends_at, COALESCE(p.ended_at, p.ends_at)) > now()',
-  finished: 'LEAST(p.ends_at, COALESCE(p.ended_at, p.ends_at)) <= now()',
+/** The same windows as stateOf, as conditions on alias p. */
+const STATE_WHERE: Record<PromotionState, string> = {
+  scheduled: 'p.startsAt > now() AND p.endedAt IS NULL',
+  running: 'p.startsAt <= now() AND LEAST(p.endsAt, COALESCE(p.endedAt, p.endsAt)) > now()',
+  finished: 'LEAST(p.endsAt, COALESCE(p.endedAt, p.endsAt)) <= now()',
 };
+
+/** The table checks `code_key = upper(btrim(code))`, so the key is computed by the same functions. */
+const CODE_KEY = 'upper(btrim(CAST(:code AS text)))';
 
 const overlaps = () => ApiError.conflict('code-overlaps', 'Another promotion uses this code in an overlapping window');
 
@@ -60,20 +55,22 @@ export class PromotionsService {
     const limit = q.limit ?? 50;
     const after = decodeCursor(q.cursor);
     return this.transaction.run(session.tenantId, async (em) => {
-      const rows = await em.query<Row[]>(
-        `SELECT p.* FROM promotions p
-          WHERE p.tenant_id = $1
-            ${q.state ? `AND ${STATE_SQL[q.state]}` : ''}
-            AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM promotion_plans pp WHERE pp.promotion_id = p.id AND pp.plan_id = $2 AND pp.active))
-            AND ($3::text IS NULL OR (p.starts_at, p.id) < ($3::timestamptz, $4::uuid))
-          ORDER BY p.starts_at DESC, p.id DESC LIMIT $5`,
-        [session.tenantId, q.planId ?? null, after?.[0] ?? null, after?.[1] ?? null, limit + 1],
-      );
+      const query = em.createQueryBuilder(Promotion, 'p').where('p.tenantId = :tenantId', { tenantId: session.tenantId });
+      if (q.state) query.andWhere(STATE_WHERE[q.state]);
+      if (q.planId) {
+        query.andWhere('EXISTS (SELECT 1 FROM promotion_plans pp WHERE pp.promotion_id = p.id AND pp.plan_id = :planId AND pp.active)', {
+          planId: q.planId,
+        });
+      }
+      if (after) {
+        query.andWhere('(p.startsAt, p.id) < (CAST(:afterAt AS timestamptz), CAST(:afterId AS uuid))', { afterAt: after[0], afterId: after[1] });
+      }
+      const rows = await query.orderBy('p.startsAt', 'DESC').addOrderBy('p.id', 'DESC').limit(limit + 1).getMany();
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
       return {
         items: await this.views(em, page),
-        nextCursor: rows.length > limit && last ? encodeCursor(last.starts_at.toISOString(), last.id) : null,
+        nextCursor: rows.length > limit && last ? encodeCursor(last.startsAt.toISOString(), last.id) : null,
       };
     });
   }
@@ -81,14 +78,15 @@ export class PromotionsService {
   /** Scheduled and running promotions on a plan, with code and requirement (FR-013). */
   async forPlan(session: Session, planId: string): Promise<PromotionView[]> {
     return this.transaction.run(session.tenantId, async (em) => {
-      const plan = await em.query('SELECT 1 FROM plans WHERE id = $1', [planId]);
-      if (!plan.length) throw ApiError.notFound();
-      const rows = await em.query<Row[]>(
-        `SELECT p.* FROM promotions p JOIN promotion_plans pp ON pp.promotion_id = p.id AND pp.active
-          WHERE pp.plan_id = $1 AND LEAST(p.ends_at, COALESCE(p.ended_at, p.ends_at)) > now()
-          ORDER BY p.starts_at, p.code_key`,
-        [planId],
-      );
+      if (!(await em.existsBy(Plan, { id: planId }))) throw ApiError.notFound();
+      const rows = await em
+        .createQueryBuilder(Promotion, 'p')
+        .innerJoin(PromotionPlan, 'pp', 'pp.promotionId = p.id AND pp.active')
+        .where('pp.planId = :planId', { planId })
+        .andWhere('LEAST(p.endsAt, COALESCE(p.endedAt, p.endsAt)) > now()')
+        .orderBy('p.startsAt')
+        .addOrderBy('p.codeKey')
+        .getMany();
       return this.views(em, rows);
     });
   }
@@ -103,22 +101,34 @@ export class PromotionsService {
     if (!(startsAt < endsAt)) throw ApiError.badRequest(['startsAt', 'endsAt']);
     if (dto.discountType === 'PERCENTAGE' && dto.discountValue > 100) throw belowPrice();
     const id = randomUUID();
+    const tenantId = session.tenantId;
     try {
-      return await this.transaction.run(session.tenantId, async (em) => {
+      return await this.transaction.run(tenantId, async (em) => {
         await assertPlansCovered(em, dto.planIds, dto.discountType, dto.discountValue);
-        await lockCode(em, session.tenantId, dto.code);
-        await em.query(
-          `INSERT INTO promotions (id, tenant_id, name, code, code_key, requirement, discount_type, discount_value, starts_at, ends_at)
-           VALUES ($1, $2, $3, $4::text, upper(btrim($4::text)), $5, $6, $7, $8, $9)`,
-          [id, session.tenantId, dto.name, dto.code, dto.requirement ?? null, dto.discountType, dto.discountValue, startsAt, endsAt],
-        );
-        for (const planId of dto.planIds) {
-          await em.query('INSERT INTO promotion_plans (tenant_id, promotion_id, plan_id) VALUES ($1, $2, $3)', [session.tenantId, id, planId]);
-        }
-        await em.query(
-          `INSERT INTO promotion_schedule (promotion_id, kind, tenant_id, due_at) VALUES ($1, 'START', $2, $3), ($1, 'END', $2, $4)`,
-          [id, session.tenantId, startsAt, endsAt],
-        );
+        await lockCode(em, tenantId, dto.code);
+        await em
+          .createQueryBuilder()
+          .insert()
+          .into(Promotion)
+          .values({
+            id,
+            tenantId,
+            name: dto.name,
+            code: dto.code,
+            codeKey: () => CODE_KEY,
+            requirement: dto.requirement ?? null,
+            discountType: dto.discountType,
+            discountValue: dto.discountValue,
+            startsAt,
+            endsAt,
+          })
+          .setParameter('code', dto.code)
+          .execute();
+        await em.insert(PromotionPlan, dto.planIds.map((planId) => ({ tenantId, promotionId: id, planId })));
+        await em.insert(PromotionSchedule, [
+          { promotionId: id, kind: 'START', tenantId, dueAt: startsAt },
+          { promotionId: id, kind: 'END', tenantId, dueAt: endsAt },
+        ]);
         return (await this.views(em, [await this.find(em, id)]))[0];
       });
     } catch (err) {
@@ -128,46 +138,54 @@ export class PromotionsService {
   }
 
   async update(session: Session, id: string, version: number, dto: UpdatePromotionDto): Promise<PromotionView> {
+    const tenantId = session.tenantId;
     try {
-      return await this.transaction.run(session.tenantId, async (em) => {
+      return await this.transaction.run(tenantId, async (em) => {
         const row = await this.find(em, id, true);
         if (row.version !== version) throw ApiError.preconditionFailed();
         if (stateOf(row) !== 'scheduled') throw ApiError.conflict('already-started', 'A promotion cannot change once it has started');
 
-        const startsAt = dto.startsAt ? new Date(dto.startsAt) : row.starts_at;
-        const endsAt = dto.endsAt ? new Date(dto.endsAt) : row.ends_at;
+        const startsAt = dto.startsAt ? new Date(dto.startsAt) : row.startsAt;
+        const endsAt = dto.endsAt ? new Date(dto.endsAt) : row.endsAt;
         if (!(startsAt < endsAt)) throw ApiError.badRequest(['startsAt', 'endsAt']);
-        const type = dto.discountType ?? row.discount_type;
-        const value = dto.discountValue ?? Number(row.discount_value);
+        const type = dto.discountType ?? row.discountType;
+        const value = dto.discountValue ?? row.discountValue;
         if (type === 'PERCENTAGE' && value > 100) throw belowPrice();
 
         const planIds = dto.planIds ?? (await this.planIdsOf(em, id));
         await assertPlansCovered(em, planIds, type, value);
-        await lockCode(em, session.tenantId, dto.code ?? row.code);
+        await lockCode(em, tenantId, dto.code ?? row.code);
 
-        await em.query(
-          `UPDATE promotions SET name = COALESCE($2::text, name), code = COALESCE($3::text, code), code_key = upper(btrim(COALESCE($3::text, code))),
-                  requirement = CASE WHEN $4::boolean THEN $5::text ELSE requirement END,
-                  discount_type = $6, discount_value = $7, starts_at = $8, ends_at = $9,
-                  version = version + 1, updated_at = now()
-            WHERE id = $1`,
-          [id, dto.name ?? null, dto.code ?? null, dto.requirement !== undefined, dto.requirement ?? null, type, value, startsAt, endsAt],
-        );
+        const set: QueryDeepPartialEntity<Promotion> = {
+          discountType: type,
+          discountValue: value,
+          startsAt,
+          endsAt,
+          version: () => 'version + 1',
+          updatedAt: () => 'now()',
+        };
+        if (dto.name != null) set.name = dto.name;
+        if (dto.code != null) Object.assign(set, { code: dto.code, codeKey: () => CODE_KEY });
+        if (dto.requirement !== undefined) set.requirement = dto.requirement ?? null;
+        await em
+          .createQueryBuilder()
+          .update(Promotion)
+          .set(set)
+          .where('id = :id', { id })
+          .setParameters(dto.code != null ? { code: dto.code } : {})
+          .execute();
         if (dto.planIds) {
-          await em.query('UPDATE promotion_plans SET active = false WHERE promotion_id = $1 AND NOT (plan_id = ANY($2))', [id, planIds]);
-          for (const planId of planIds) {
-            await em.query(
-              `INSERT INTO promotion_plans (tenant_id, promotion_id, plan_id) VALUES ($1, $2, $3)
-               ON CONFLICT (promotion_id, plan_id) DO UPDATE SET active = true`,
-              [session.tenantId, id, planId],
-            );
-          }
+          await em.update(PromotionPlan, { promotionId: id, planId: Not(In(planIds)) }, { active: false });
+          await em
+            .createQueryBuilder()
+            .insert()
+            .into(PromotionPlan)
+            .values(planIds.map((planId) => ({ tenantId, promotionId: id, planId, active: true })))
+            .orUpdate(['active'], ['promotion_id', 'plan_id'])
+            .execute();
         }
-        await em.query(
-          `UPDATE promotion_schedule SET due_at = CASE kind WHEN 'START' THEN $2::timestamptz ELSE $3::timestamptz END
-            WHERE promotion_id = $1 AND announced_at IS NULL`,
-          [id, startsAt, endsAt],
-        );
+        await em.update(PromotionSchedule, { promotionId: id, kind: 'START', announcedAt: IsNull() }, { dueAt: startsAt });
+        await em.update(PromotionSchedule, { promotionId: id, kind: 'END', announcedAt: IsNull() }, { dueAt: endsAt });
         return (await this.views(em, [await this.find(em, id)]))[0];
       });
     } catch (err) {
@@ -187,47 +205,44 @@ export class PromotionsService {
       if (row.version !== version) throw ApiError.preconditionFailed();
       const state = stateOf(row);
       if (state === 'finished') throw ApiError.conflict('already-finished', 'This promotion has already finished');
-      const endedAt = state === 'scheduled' ? row.starts_at : new Date();
-      await em.query('UPDATE promotions SET ended_at = $2, version = version + 1, updated_at = now() WHERE id = $1', [id, endedAt]);
+      const endedAt = state === 'scheduled' ? row.startsAt : new Date();
+      await em.update(Promotion, { id }, { endedAt, version: () => 'version + 1', updatedAt: () => 'now()' });
       // Never started: nothing to announce as started. Ended: announced now, once.
-      await em.query(
-        `UPDATE promotion_schedule SET announced_at = now() WHERE promotion_id = $1 AND announced_at IS NULL AND (kind = 'END' OR $2::boolean)`,
-        [id, state === 'scheduled'],
+      await em.update(
+        PromotionSchedule,
+        { promotionId: id, announcedAt: IsNull(), ...(state === 'scheduled' ? {} : { kind: 'END' as const }) },
+        { announcedAt: () => 'now()' },
       );
       await this.outbox.announce(em, { tenantId: session.tenantId, eventType: 'catalog.promotion.ended', actorStaffId: session.staffId, payload: { promotionId: id } });
       return (await this.views(em, [await this.find(em, id)]))[0];
     });
   }
 
-  private async find(em: EntityManager, id: string, lock = false): Promise<Row> {
-    const rows = await em.query<Row[]>(`SELECT * FROM promotions WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
-    if (!rows[0]) throw ApiError.notFound();
-    return rows[0];
+  private async find(em: EntityManager, id: string, lock = false): Promise<Promotion> {
+    const row = await em.findOne(Promotion, { where: { id }, lock: lock ? { mode: 'pessimistic_write' } : undefined });
+    if (!row) throw ApiError.notFound();
+    return row;
   }
 
   private async planIdsOf(em: EntityManager, id: string): Promise<string[]> {
-    const rows = await em.query<{ plan_id: string }[]>('SELECT plan_id FROM promotion_plans WHERE promotion_id = $1 AND active', [id]);
-    return rows.map((r) => r.plan_id);
+    return (await em.find(PromotionPlan, { where: { promotionId: id, active: true } })).map((r) => r.planId);
   }
 
-  private async views(em: EntityManager, rows: Row[]): Promise<PromotionView[]> {
+  private async views(em: EntityManager, rows: Promotion[]): Promise<PromotionView[]> {
     if (!rows.length) return [];
-    const links = await em.query<{ promotion_id: string; plan_id: string }[]>(
-      'SELECT promotion_id, plan_id FROM promotion_plans WHERE promotion_id = ANY($1) AND active ORDER BY plan_id',
-      [rows.map((r) => r.id)],
-    );
+    const links = await em.find(PromotionPlan, { where: { promotionId: In(rows.map((r) => r.id)), active: true }, order: { planId: 'ASC' } });
     return rows.map((r) => ({
       promotionId: r.id,
       name: r.name,
       code: r.code,
       requirement: r.requirement,
-      discountType: r.discount_type,
-      discountValue: Number(r.discount_value),
-      startsAt: r.starts_at.toISOString(),
-      endsAt: r.ends_at.toISOString(),
-      endedAt: r.ended_at?.toISOString() ?? null,
+      discountType: r.discountType,
+      discountValue: r.discountValue,
+      startsAt: r.startsAt.toISOString(),
+      endsAt: r.endsAt.toISOString(),
+      endedAt: r.endedAt?.toISOString() ?? null,
       state: stateOf(r),
-      planIds: links.filter((l) => l.promotion_id === r.id).map((l) => l.plan_id),
+      planIds: links.filter((l) => l.promotionId === r.id).map((l) => l.planId),
       version: r.version,
     }));
   }
@@ -237,9 +252,9 @@ const belowPrice = () => ApiError.conflict('below-price', 'The discount would ta
 
 /** Every plan exists in this gym; a fixed discount is no larger than any covered plan's price (FR-010). */
 async function assertPlansCovered(em: EntityManager, planIds: readonly string[], type: string, value: number): Promise<void> {
-  const rows = await em.query<{ id: string; base_price: string }[]>('SELECT id, base_price FROM plans WHERE id = ANY($1)', [planIds]);
-  if (rows.length !== planIds.length) throw ApiError.unprocessable('unknown-plan', 'A plan is unknown');
-  if (type === 'FIXED' && rows.some((p) => value > Number(p.base_price))) throw belowPrice();
+  const plans = await em.find(Plan, { select: { id: true, basePrice: true }, where: { id: In([...planIds]) } });
+  if (plans.length !== planIds.length) throw ApiError.unprocessable('unknown-plan', 'A plan is unknown');
+  if (type === 'FIXED' && plans.some((p) => value > p.basePrice)) throw belowPrice();
 }
 
 /**

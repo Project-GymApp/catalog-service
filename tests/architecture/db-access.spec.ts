@@ -24,7 +24,6 @@ const RAW_SQL: string[] = [
   'health/database-health.indicator.ts',
   'messaging/outbox.service.ts',
   'messaging/relay.service.ts',
-  'promotions/promotion.scheduler.ts',
   'promotions/promotions.service.ts',
   'purchasable/purchasable.controller.ts',
 ];

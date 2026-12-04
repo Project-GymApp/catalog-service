@@ -23,7 +23,7 @@ export class TenantTransaction {
 
   async run<T>(tenantId: string, work: (em: EntityManager) => Promise<T>): Promise<T> {
     // Never guess which tenant was meant (isolation-pattern piece 4).
-    if (!isUUID(tenantId)) throw new Error('a tenant transaction requires a tenant id');
+    if (!isUUID(tenantId, 'loose')) throw new Error('a tenant transaction requires a tenant id');
     return this.open(async (em) => {
       await em.query("SELECT set_config('virtue.tenant_id', $1, true)", [tenantId]);
       return work(em);

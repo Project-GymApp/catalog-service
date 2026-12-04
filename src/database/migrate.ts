@@ -10,7 +10,7 @@ import { Client } from 'pg';
  * The application role's password reaches migration 001 as a session setting
  * (`virtue.app_password`), passed as a bound parameter - never spliced into SQL.
  */
-const DIR = join(__dirname, '..', '..', 'migrations');
+const DIR = join(__dirname, 'migrations', 'sql');
 
 export async function migrate(ownerUrl: string, appPassword: string): Promise<string[]> {
   const client = new Client({ connectionString: ownerUrl });

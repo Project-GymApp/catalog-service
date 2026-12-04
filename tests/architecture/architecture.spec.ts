@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
  * asSystem(), and asSystem() only where no single gym applies.
  */
 const SRC = join(__dirname, '..', '..', 'src');
-const MIGRATIONS = join(__dirname, '..', '..', 'migrations');
+const MIGRATIONS = join(__dirname, '..', '..', 'src', 'database', 'migrations', 'sql');
 
 function files(dir: string, ext: RegExp): string[] {
   return readdirSync(dir).flatMap((f) => {

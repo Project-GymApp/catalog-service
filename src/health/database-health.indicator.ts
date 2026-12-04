@@ -9,6 +9,8 @@ import { TenantTransaction } from '../database/tenant-transaction.service';
  * are not part of readiness. A failure carries no detail.
  */
 const OVERDUE = "interval '10 minutes'";
+// Raw SQL (R-705): one EXISTS answered straight from the table, the cheapest
+// question readiness can ask.
 
 @Injectable()
 export class DatabaseHealthIndicator {

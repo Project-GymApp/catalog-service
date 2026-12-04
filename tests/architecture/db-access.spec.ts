@@ -22,10 +22,7 @@ const named = (re: RegExp, set = outside) => set.filter((f) => re.test(f.text)).
 /** Files allowed to write SQL by hand, each call commented with why (R-705). */
 const RAW_SQL: string[] = [
   'health/database-health.indicator.ts',
-  'messaging/outbox.service.ts',
-  'messaging/relay.service.ts',
   'promotions/promotions.service.ts',
-  'purchasable/purchasable.controller.ts',
 ];
 
 describe('architecture: database access', () => {

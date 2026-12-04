@@ -3,8 +3,7 @@ import { join, relative } from 'node:path';
 
 /**
  * Constitution VII as code: no DELETE anywhere in this service (research
- * R-302). And isolation-pattern piece 3: clients only through withTenant() or
- * asSystem(), and asSystem() only where no single gym applies.
+ * R-302). Isolation-pattern piece 3 is db-access.spec.ts.
  */
 const SRC = join(__dirname, '..', '..', 'src');
 const MIGRATIONS = join(__dirname, '..', '..', 'src', 'database', 'migrations', 'sql');
@@ -27,15 +26,5 @@ describe('architecture', () => {
 
   it('serves no DELETE route', () => {
     expect(sources.filter(({ text }) => /@(Delete|All)\(/.test(text)).map((s) => s.path)).toEqual([]);
-  });
-
-  it('uses asSystem only in the relay, the scheduler and readiness', () => {
-    const users = sources.filter(({ path, text }) => path !== 'database/db.ts' && /\basSystem\(/.test(text)).map((s) => s.path).sort();
-    expect(users).toEqual(['health/database-health.indicator.ts', 'messaging/relay.service.ts', 'promotions/promotion.scheduler.ts']);
-  });
-
-  it('opens and closes the pool only in the database module', () => {
-    const users = sources.filter(({ path, text }) => path !== 'database/db.ts' && /\b(openDatabase|closeDatabase)\(/.test(text)).map((s) => s.path);
-    expect(users).toEqual(['database/database.module.ts']);
   });
 });

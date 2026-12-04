@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
 import { ApiError } from '../common/errors/api-error';
-import { type Tx, withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxService } from '../messaging/outbox.service';
 import type { Session } from '../common/interfaces/session.interface';
 import type { CreatePromotionDto } from './dto/create-promotion.dto';
@@ -50,13 +51,16 @@ const overlaps = () => ApiError.conflict('code-overlaps', 'Another promotion use
  */
 @Injectable()
 export class PromotionsService {
-  constructor(private readonly outbox: OutboxService) {}
+  constructor(
+    private readonly outbox: OutboxService,
+    private readonly transaction: TenantTransaction,
+  ) {}
 
   async list(session: Session, q: ListPromotionsDto): Promise<{ items: PromotionView[]; nextCursor: string | null }> {
     const limit = q.limit ?? 50;
     const after = decodeCursor(q.cursor);
-    return withTenant(session.tenantId, async (tx) => {
-      const { rows } = await tx.query<Row>(
+    return this.transaction.run(session.tenantId, async (em) => {
+      const rows = await em.query<Row[]>(
         `SELECT p.* FROM promotions p
           WHERE p.tenant_id = $1
             ${q.state ? `AND ${STATE_SQL[q.state]}` : ''}
@@ -68,7 +72,7 @@ export class PromotionsService {
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
       return {
-        items: await this.views(tx, page),
+        items: await this.views(em, page),
         nextCursor: rows.length > limit && last ? encodeCursor(last.starts_at.toISOString(), last.id) : null,
       };
     });
@@ -76,21 +80,21 @@ export class PromotionsService {
 
   /** Scheduled and running promotions on a plan, with code and requirement (FR-013). */
   async forPlan(session: Session, planId: string): Promise<PromotionView[]> {
-    return withTenant(session.tenantId, async (tx) => {
-      const plan = await tx.query('SELECT 1 FROM plans WHERE id = $1', [planId]);
-      if (!plan.rows.length) throw ApiError.notFound();
-      const { rows } = await tx.query<Row>(
+    return this.transaction.run(session.tenantId, async (em) => {
+      const plan = await em.query('SELECT 1 FROM plans WHERE id = $1', [planId]);
+      if (!plan.length) throw ApiError.notFound();
+      const rows = await em.query<Row[]>(
         `SELECT p.* FROM promotions p JOIN promotion_plans pp ON pp.promotion_id = p.id AND pp.active
           WHERE pp.plan_id = $1 AND LEAST(p.ends_at, COALESCE(p.ended_at, p.ends_at)) > now()
           ORDER BY p.starts_at, p.code_key`,
         [planId],
       );
-      return this.views(tx, rows);
+      return this.views(em, rows);
     });
   }
 
   async get(session: Session, id: string): Promise<PromotionView> {
-    return withTenant(session.tenantId, async (tx) => (await this.views(tx, [await this.find(tx, id)]))[0]);
+    return this.transaction.run(session.tenantId, async (em) => (await this.views(em, [await this.find(em, id)]))[0]);
   }
 
   async create(session: Session, dto: CreatePromotionDto): Promise<PromotionView> {
@@ -100,21 +104,22 @@ export class PromotionsService {
     if (dto.discountType === 'PERCENTAGE' && dto.discountValue > 100) throw belowPrice();
     const id = randomUUID();
     try {
-      return await withTenant(session.tenantId, async (tx) => {
-        await assertPlansCovered(tx, dto.planIds, dto.discountType, dto.discountValue);
-        await tx.query(
+      return await this.transaction.run(session.tenantId, async (em) => {
+        await assertPlansCovered(em, dto.planIds, dto.discountType, dto.discountValue);
+        await lockCode(em, session.tenantId, dto.code);
+        await em.query(
           `INSERT INTO promotions (id, tenant_id, name, code, code_key, requirement, discount_type, discount_value, starts_at, ends_at)
            VALUES ($1, $2, $3, $4::text, upper(btrim($4::text)), $5, $6, $7, $8, $9)`,
           [id, session.tenantId, dto.name, dto.code, dto.requirement ?? null, dto.discountType, dto.discountValue, startsAt, endsAt],
         );
         for (const planId of dto.planIds) {
-          await tx.query('INSERT INTO promotion_plans (tenant_id, promotion_id, plan_id) VALUES ($1, $2, $3)', [session.tenantId, id, planId]);
+          await em.query('INSERT INTO promotion_plans (tenant_id, promotion_id, plan_id) VALUES ($1, $2, $3)', [session.tenantId, id, planId]);
         }
-        await tx.query(
+        await em.query(
           `INSERT INTO promotion_schedule (promotion_id, kind, tenant_id, due_at) VALUES ($1, 'START', $2, $3), ($1, 'END', $2, $4)`,
           [id, session.tenantId, startsAt, endsAt],
         );
-        return (await this.views(tx, [await this.find(tx, id)]))[0];
+        return (await this.views(em, [await this.find(em, id)]))[0];
       });
     } catch (err) {
       if (pgCode(err) === '23P01' && pgConstraint(err) === 'promotions_code_window') throw overlaps();
@@ -124,8 +129,8 @@ export class PromotionsService {
 
   async update(session: Session, id: string, version: number, dto: UpdatePromotionDto): Promise<PromotionView> {
     try {
-      return await withTenant(session.tenantId, async (tx) => {
-        const row = await this.find(tx, id, true);
+      return await this.transaction.run(session.tenantId, async (em) => {
+        const row = await this.find(em, id, true);
         if (row.version !== version) throw ApiError.preconditionFailed();
         if (stateOf(row) !== 'scheduled') throw ApiError.conflict('already-started', 'A promotion cannot change once it has started');
 
@@ -136,10 +141,11 @@ export class PromotionsService {
         const value = dto.discountValue ?? Number(row.discount_value);
         if (type === 'PERCENTAGE' && value > 100) throw belowPrice();
 
-        const planIds = dto.planIds ?? (await this.planIdsOf(tx, id));
-        await assertPlansCovered(tx, planIds, type, value);
+        const planIds = dto.planIds ?? (await this.planIdsOf(em, id));
+        await assertPlansCovered(em, planIds, type, value);
+        await lockCode(em, session.tenantId, dto.code ?? row.code);
 
-        await tx.query(
+        await em.query(
           `UPDATE promotions SET name = COALESCE($2::text, name), code = COALESCE($3::text, code), code_key = upper(btrim(COALESCE($3::text, code))),
                   requirement = CASE WHEN $4::boolean THEN $5::text ELSE requirement END,
                   discount_type = $6, discount_value = $7, starts_at = $8, ends_at = $9,
@@ -148,21 +154,21 @@ export class PromotionsService {
           [id, dto.name ?? null, dto.code ?? null, dto.requirement !== undefined, dto.requirement ?? null, type, value, startsAt, endsAt],
         );
         if (dto.planIds) {
-          await tx.query('UPDATE promotion_plans SET active = false WHERE promotion_id = $1 AND NOT (plan_id = ANY($2))', [id, planIds]);
+          await em.query('UPDATE promotion_plans SET active = false WHERE promotion_id = $1 AND NOT (plan_id = ANY($2))', [id, planIds]);
           for (const planId of planIds) {
-            await tx.query(
+            await em.query(
               `INSERT INTO promotion_plans (tenant_id, promotion_id, plan_id) VALUES ($1, $2, $3)
                ON CONFLICT (promotion_id, plan_id) DO UPDATE SET active = true`,
               [session.tenantId, id, planId],
             );
           }
         }
-        await tx.query(
+        await em.query(
           `UPDATE promotion_schedule SET due_at = CASE kind WHEN 'START' THEN $2::timestamptz ELSE $3::timestamptz END
             WHERE promotion_id = $1 AND announced_at IS NULL`,
           [id, startsAt, endsAt],
         );
-        return (await this.views(tx, [await this.find(tx, id)]))[0];
+        return (await this.views(em, [await this.find(em, id)]))[0];
       });
     } catch (err) {
       if (pgCode(err) === '23P01' && pgConstraint(err) === 'promotions_code_window') throw overlaps();
@@ -176,37 +182,37 @@ export class PromotionsService {
    * staff member, and the scheduler will not announce it again (FR-011, FR-020).
    */
   async end(session: Session, id: string, version: number): Promise<PromotionView> {
-    return withTenant(session.tenantId, async (tx) => {
-      const row = await this.find(tx, id, true);
+    return this.transaction.run(session.tenantId, async (em) => {
+      const row = await this.find(em, id, true);
       if (row.version !== version) throw ApiError.preconditionFailed();
       const state = stateOf(row);
       if (state === 'finished') throw ApiError.conflict('already-finished', 'This promotion has already finished');
       const endedAt = state === 'scheduled' ? row.starts_at : new Date();
-      await tx.query('UPDATE promotions SET ended_at = $2, version = version + 1, updated_at = now() WHERE id = $1', [id, endedAt]);
+      await em.query('UPDATE promotions SET ended_at = $2, version = version + 1, updated_at = now() WHERE id = $1', [id, endedAt]);
       // Never started: nothing to announce as started. Ended: announced now, once.
-      await tx.query(
+      await em.query(
         `UPDATE promotion_schedule SET announced_at = now() WHERE promotion_id = $1 AND announced_at IS NULL AND (kind = 'END' OR $2::boolean)`,
         [id, state === 'scheduled'],
       );
-      await this.outbox.announce(tx, { tenantId: session.tenantId, eventType: 'catalog.promotion.ended', actorStaffId: session.staffId, payload: { promotionId: id } });
-      return (await this.views(tx, [await this.find(tx, id)]))[0];
+      await this.outbox.announce(em, { tenantId: session.tenantId, eventType: 'catalog.promotion.ended', actorStaffId: session.staffId, payload: { promotionId: id } });
+      return (await this.views(em, [await this.find(em, id)]))[0];
     });
   }
 
-  private async find(tx: Tx, id: string, lock = false): Promise<Row> {
-    const { rows } = await tx.query<Row>(`SELECT * FROM promotions WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
+  private async find(em: EntityManager, id: string, lock = false): Promise<Row> {
+    const rows = await em.query<Row[]>(`SELECT * FROM promotions WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id]);
     if (!rows[0]) throw ApiError.notFound();
     return rows[0];
   }
 
-  private async planIdsOf(tx: Tx, id: string): Promise<string[]> {
-    const { rows } = await tx.query<{ plan_id: string }>('SELECT plan_id FROM promotion_plans WHERE promotion_id = $1 AND active', [id]);
+  private async planIdsOf(em: EntityManager, id: string): Promise<string[]> {
+    const rows = await em.query<{ plan_id: string }[]>('SELECT plan_id FROM promotion_plans WHERE promotion_id = $1 AND active', [id]);
     return rows.map((r) => r.plan_id);
   }
 
-  private async views(tx: Tx, rows: Row[]): Promise<PromotionView[]> {
+  private async views(em: EntityManager, rows: Row[]): Promise<PromotionView[]> {
     if (!rows.length) return [];
-    const { rows: links } = await tx.query<{ promotion_id: string; plan_id: string }>(
+    const links = await em.query<{ promotion_id: string; plan_id: string }[]>(
       'SELECT promotion_id, plan_id FROM promotion_plans WHERE promotion_id = ANY($1) AND active ORDER BY plan_id',
       [rows.map((r) => r.id)],
     );
@@ -230,8 +236,19 @@ export class PromotionsService {
 const belowPrice = () => ApiError.conflict('below-price', 'The discount would take a price below zero');
 
 /** Every plan exists in this gym; a fixed discount is no larger than any covered plan's price (FR-010). */
-async function assertPlansCovered(tx: Tx, planIds: readonly string[], type: string, value: number): Promise<void> {
-  const { rows } = await tx.query<{ id: string; base_price: string }>('SELECT id, base_price FROM plans WHERE id = ANY($1)', [planIds]);
+async function assertPlansCovered(em: EntityManager, planIds: readonly string[], type: string, value: number): Promise<void> {
+  const rows = await em.query<{ id: string; base_price: string }[]>('SELECT id, base_price FROM plans WHERE id = ANY($1)', [planIds]);
   if (rows.length !== planIds.length) throw ApiError.unprocessable('unknown-plan', 'A plan is unknown');
   if (type === 'FIXED' && rows.some((p) => value > Number(p.base_price))) throw belowPrice();
+}
+
+/**
+ * Two transactions writing one code with overlapping windows at once would each
+ * wait on the other's uncommitted row in the exclusion constraint and deadlock
+ * (40P01). Taking the code's lock first makes the second wait for the first to
+ * commit, so the constraint answers it 23P01 - code-overlaps - as R-304 intends.
+ * Raw SQL: an advisory lock has no ORM form.
+ */
+async function lockCode(em: EntityManager, tenantId: string, code: string): Promise<void> {
+  await em.query("SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || upper(btrim($2)), 0))", [tenantId, code]);
 }

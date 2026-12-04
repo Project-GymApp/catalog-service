@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
 import { ApiError } from '../common/errors/api-error';
-import { type Tx, withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OrganizationClient } from '../clients/organization.client';
 import { OutboxService } from '../messaging/outbox.service';
 import type { Session } from '../common/interfaces/session.interface';
@@ -38,13 +39,14 @@ export class PlansService {
   constructor(
     private readonly organization: OrganizationClient,
     private readonly outbox: OutboxService,
+    private readonly transaction: TenantTransaction,
   ) {}
 
   async list(session: Session, q: ListPlansDto): Promise<{ items: PlanView[]; nextCursor: string | null }> {
     const limit = q.limit ?? 50;
     const after = decodeCursor(q.cursor);
-    return withTenant(session.tenantId, async (tx) => {
-      const { rows } = await tx.query<PlanRow>(
+    return this.transaction.run(session.tenantId, async (em) => {
+      const rows = await em.query<PlanRow[]>(
         `SELECT p.* FROM plans p
           WHERE p.tenant_id = $1
             AND ($2::text IS NULL OR p.status = $2)
@@ -56,16 +58,16 @@ export class PlansService {
           after?.[0] ?? null, after?.[1] ?? null, limit + 1],
       );
       const page = rows.slice(0, limit);
-      const items = await this.withBranches(tx, page);
+      const items = await this.withBranches(em, page);
       const last = page[page.length - 1];
       return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.name_key, last.id) : null };
     });
   }
 
   async get(session: Session, planId: string): Promise<PlanView> {
-    return withTenant(session.tenantId, async (tx) => {
-      const row = await this.find(tx, planId);
-      return (await this.withBranches(tx, [row]))[0];
+    return this.transaction.run(session.tenantId, async (em) => {
+      const row = await this.find(em, planId);
+      return (await this.withBranches(em, [row]))[0];
     });
   }
 
@@ -73,22 +75,22 @@ export class PlansService {
     await this.confirmBranches(dto.branchIds, session);
     const id = randomUUID();
     try {
-      return await withTenant(session.tenantId, async (tx) => {
-        await tx.query(
+      return await this.transaction.run(session.tenantId, async (em) => {
+        await em.query(
           `INSERT INTO plans (id, tenant_id, name, name_key, description, duration_value, duration_unit, base_price)
            VALUES ($1, $2, $3::text, lower(btrim($3::text)), $4, $5, $6, $7)`,
           [id, session.tenantId, dto.name, dto.description ?? null, dto.durationValue, dto.durationUnit, dto.basePrice],
         );
         for (const branchId of dto.branchIds) {
-          await tx.query('INSERT INTO plan_branches (tenant_id, plan_id, branch_id) VALUES ($1, $2, $3)', [session.tenantId, id, branchId]);
+          await em.query('INSERT INTO plan_branches (tenant_id, plan_id, branch_id) VALUES ($1, $2, $3)', [session.tenantId, id, branchId]);
         }
-        await this.outbox.announce(tx, {
+        await this.outbox.announce(em, {
           tenantId: session.tenantId,
           eventType: 'catalog.plan.created',
           actorStaffId: session.staffId,
           payload: { planId: id, name: dto.name, basePrice: dto.basePrice },
         });
-        return (await this.withBranches(tx, [await this.find(tx, id)]))[0];
+        return (await this.withBranches(em, [await this.find(em, id)]))[0];
       });
     } catch (err) {
       if (pgCode(err) === '23505' && pgConstraint(err) === 'plans_tenant_name') throw nameTaken();
@@ -104,8 +106,8 @@ export class PlansService {
     await this.confirmBranches(adding, session);
 
     try {
-      return await withTenant(session.tenantId, async (tx) => {
-        const row = await this.find(tx, planId, true);
+      return await this.transaction.run(session.tenantId, async (em) => {
+        const row = await this.find(em, planId, true);
         if (row.version !== version) throw ApiError.preconditionFailed();
 
         const changed: string[] = [];
@@ -116,16 +118,16 @@ export class PlansService {
         if (dto.basePrice !== undefined && dto.basePrice !== Number(row.base_price)) changed.push('basePrice');
 
         if (dto.basePrice !== undefined && dto.basePrice < Number(row.base_price)) {
-          await assertAboveFixedDiscounts(tx, planId, dto.basePrice);
+          await assertAboveFixedDiscounts(em, planId, dto.basePrice);
         }
 
         if (dto.branchIds) {
           const removing = current.branchIds.filter((b) => !dto.branchIds!.includes(b));
           for (const b of removing) {
-            await tx.query('UPDATE plan_branches SET active = false, updated_at = now() WHERE plan_id = $1 AND branch_id = $2', [planId, b]);
+            await em.query('UPDATE plan_branches SET active = false, updated_at = now() WHERE plan_id = $1 AND branch_id = $2', [planId, b]);
           }
           for (const b of adding) {
-            await tx.query(
+            await em.query(
               `INSERT INTO plan_branches (tenant_id, plan_id, branch_id) VALUES ($1, $2, $3)
                ON CONFLICT (plan_id, branch_id) DO UPDATE SET active = true, updated_at = now()`,
               [session.tenantId, planId, b],
@@ -134,9 +136,9 @@ export class PlansService {
           if (removing.length || adding.length) changed.push('branches');
         }
 
-        if (changed.length === 0) return (await this.withBranches(tx, [row]))[0];
+        if (changed.length === 0) return (await this.withBranches(em, [row]))[0];
 
-        await tx.query(
+        await em.query(
           `UPDATE plans SET name = COALESCE($2::text, name), name_key = lower(btrim(COALESCE($2::text, name))),
                   description = CASE WHEN $3::boolean THEN $4::text ELSE description END,
                   duration_value = COALESCE($5, duration_value), duration_unit = COALESCE($6, duration_unit),
@@ -145,13 +147,13 @@ export class PlansService {
           [planId, dto.name ?? null, dto.description !== undefined, dto.description ?? null, dto.durationValue ?? null,
             dto.durationUnit ?? null, dto.basePrice ?? null, version],
         );
-        await this.outbox.announce(tx, {
+        await this.outbox.announce(em, {
           tenantId: session.tenantId,
           eventType: 'catalog.plan.updated',
           actorStaffId: session.staffId,
           payload: { planId, changedFields: changed },
         });
-        return (await this.withBranches(tx, [await this.find(tx, planId)]))[0];
+        return (await this.withBranches(em, [await this.find(em, planId)]))[0];
       });
     } catch (err) {
       if (pgCode(err) === '23505' && pgConstraint(err) === 'plans_tenant_name') throw nameTaken();
@@ -161,18 +163,18 @@ export class PlansService {
 
   /** Archive or reactivate. Idempotent: already in that state is an answer, not a change. */
   async setStatus(session: Session, planId: string, version: number, status: 'ACTIVE' | 'ARCHIVED'): Promise<PlanView> {
-    return withTenant(session.tenantId, async (tx) => {
-      const row = await this.find(tx, planId, true);
-      if (row.status === status) return (await this.withBranches(tx, [row]))[0];
+    return this.transaction.run(session.tenantId, async (em) => {
+      const row = await this.find(em, planId, true);
+      if (row.status === status) return (await this.withBranches(em, [row]))[0];
       if (row.version !== version) throw ApiError.preconditionFailed();
-      await tx.query('UPDATE plans SET status = $2, version = version + 1, updated_at = now() WHERE id = $1', [planId, status]);
-      await this.outbox.announce(tx, {
+      await em.query('UPDATE plans SET status = $2, version = version + 1, updated_at = now() WHERE id = $1', [planId, status]);
+      await this.outbox.announce(em, {
         tenantId: session.tenantId,
         eventType: status === 'ARCHIVED' ? 'catalog.plan.archived' : 'catalog.plan.reactivated',
         actorStaffId: session.staffId,
         payload: { planId },
       });
-      return (await this.withBranches(tx, [await this.find(tx, planId)]))[0];
+      return (await this.withBranches(em, [await this.find(em, planId)]))[0];
     });
   }
 
@@ -184,15 +186,15 @@ export class PlansService {
     }
   }
 
-  private async find(tx: Tx, planId: string, lock = false): Promise<PlanRow> {
-    const { rows } = await tx.query<PlanRow>(`SELECT * FROM plans WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [planId]);
+  private async find(em: EntityManager, planId: string, lock = false): Promise<PlanRow> {
+    const rows = await em.query<PlanRow[]>(`SELECT * FROM plans WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [planId]);
     if (!rows[0]) throw ApiError.notFound();
     return rows[0];
   }
 
-  private async withBranches(tx: Tx, rows: PlanRow[]): Promise<PlanView[]> {
+  private async withBranches(em: EntityManager, rows: PlanRow[]): Promise<PlanView[]> {
     if (rows.length === 0) return [];
-    const { rows: links } = await tx.query<{ plan_id: string; branch_id: string }>(
+    const links = await em.query<{ plan_id: string; branch_id: string }[]>(
       'SELECT plan_id, branch_id FROM plan_branches WHERE plan_id = ANY($1) AND active ORDER BY branch_id',
       [rows.map((r) => r.id)],
     );
@@ -216,8 +218,8 @@ export class PlansService {
  * FR-010 from the plan's side: a price may not drop below a fixed discount of a
  * promotion covering it that is scheduled or running.
  */
-export async function assertAboveFixedDiscounts(tx: Tx, planId: string, price: number): Promise<void> {
-  const { rows } = await tx.query(
+export async function assertAboveFixedDiscounts(em: EntityManager, planId: string, price: number): Promise<void> {
+  const rows = await em.query(
     `SELECT 1 FROM promotions p JOIN promotion_plans pp ON pp.promotion_id = p.id AND pp.active
       WHERE pp.plan_id = $1 AND p.discount_type = 'FIXED' AND p.discount_value > $2
         AND LEAST(p.ends_at, COALESCE(p.ended_at, p.ends_at)) > now()

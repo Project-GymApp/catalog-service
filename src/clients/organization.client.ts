@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiError } from '../common/errors/api-error';
+import { parseAs } from '../common/validation/parse-as';
 import type { AppConfig } from '../config/app-config';
 import { outboundTraceparent } from '../observability/correlation';
 import { Logger, errorCode } from '../observability/logging';
+import { BranchDto } from './dto/branch.dto';
 
 /**
  * Organization's C5, to confirm a branch before a plan is offered there (FR-006,
@@ -36,7 +38,12 @@ export class OrganizationClient {
       this.log.warn('Organization refused the branch check', { detail: String(res.status) });
       throw ApiError.dependencyUnavailable();
     }
-    const body = (await res.json().catch(() => ({}))) as { status?: unknown };
-    return body.status === 'ACTIVE';
+    // An answer that cannot be read is Organization failing (011 FR-015).
+    try {
+      return parseAs(BranchDto, await res.json()).status === 'ACTIVE';
+    } catch {
+      this.log.warn('Organization answered the branch check malformed');
+      throw ApiError.dependencyUnavailable();
+    }
   }
 }

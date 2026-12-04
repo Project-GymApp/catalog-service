@@ -7,7 +7,7 @@ import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
  * catalog_app through a raw client, so they cannot depend on application code.
  */
 const TENANT_TABLES = ['plan_branches', 'plans', 'promotion_plans', 'promotions'];
-const UNTENANTED = ['outbox', 'promotion_schedule', 'schema_migrations'];
+const UNTENANTED = ['migrations', 'outbox', 'promotion_schedule'];
 
 describe('two gyms never meet (US3)', () => {
   let app: Client;

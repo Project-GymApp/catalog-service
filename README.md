@@ -9,7 +9,7 @@ Specification: `specs/007-catalog-service` in the Virtue SaaS repository (`spec.
 
 ## Architecture
 
-NestJS 11 on Node 24 · PostgreSQL through `pg` (no ORM) · RabbitMQ through `amqplib` · `jose` ·
+NestJS 11 on Node 24 · PostgreSQL through TypeORM 1.1 (own `DataSource`, no `@nestjs/typeorm`) · RabbitMQ through `amqplib` · `jose` ·
 `@nestjs/config`, `class-validator`, `@nestjs/terminus`, `prom-client`.
 
 | Port | Surface |
@@ -20,14 +20,35 @@ NestJS 11 on Node 24 · PostgreSQL through `pg` (no ORM) · RabbitMQ through `am
 ```text
 src/
   plans/          plans and offerings; price floor against fixed discounts
-  promotions/     promotions as codes; the scheduler announcing starts and ends
+  promotions/     promotions as codes; promotion.scheduler announcing starts and ends
   purchasable/    C8 and C9
-  offerings/      Organization's C5, forwarding the staff session
-  security/       staff sessions + @RequiresPermission; C21 service tokens; Auth's key set
-  messaging/      outbox, relay, broker (exchange virtue.catalog)
-  database/  health/  observability/  common/  config/
-migrations/       001 roles · 002 plans · 003 promotions (code-overlap constraint) · 004 outbox
+  clients/        Organization's C5, forwarding the staff session; its answer validated (dto/)
+  common/         guards (staff sessions, @RequiresPermission, C21 service tokens), filters, pipes,
+                  validators, parseAs, request interfaces
+  messaging/      outbox writer, relay, broker (exchange virtue.catalog); outbox entity
+  database/       DataSource, TenantTransaction, naming strategy, migrations (sql/ carries the SQL)
+  security/  health/  observability/  config/
 ```
+
+Each feature folder follows the template of Virtue SaaS `specs/011-nestjs-refactor/contracts/service-template.md`:
+one building block per file, DTOs in `dto/`, entities in `entities/`, exported types in
+`interfaces/`. `tests/architecture/structure.spec.ts` holds it.
+
+### Persistence
+
+Every unit of work runs through `TenantTransaction`: `run(tenantId, em => ...)` opens a transaction
+whose first statement fixes the gym (`set_config('virtue.tenant_id', ..., true)`), so row-level
+security sees exactly one gym; `system(em => ...)` fixes none and is used only by the relay, the
+scheduler and readiness. Repositories and query builders come only from that `em`; nothing injects a
+repository or touches `DataSource` outside `src/database/` (`tests/architecture/db-access.spec.ts`).
+Writes are explicit `insert`/`update`, never `save()`. Hand-written SQL remains in two places, each
+commented: readiness's overdue check and the per-code advisory lock in promotions.
+
+The data source starts in the background: the service answers `/health/live` with its database down and
+turns ready when it comes up, retrying from 1 s to 30 s.
+
+`pnpm migrate` runs the TypeORM migrations in `src/database/migrations/` as the owner, each carrying
+its SQL file from `sql/` unchanged; history is TypeORM's `migrations` table.
 
 ## What this service must never have
 
@@ -35,7 +56,8 @@ migrations/       001 roles · 002 plans · 003 promotions (code-overlap constra
    associations switched off. `tests/isolation/isolation.spec.ts`, `tests/architecture/`.
 2. **A copy of a sale.** Nothing here records what was sold; C8 hands out a snapshot and forgets it.
 3. **Two promotions sharing a code in overlapping windows** - refused by an exclusion constraint, not
-   code. `tests/integration/codes.spec.ts` races five creates.
+   code; writes of one code take an advisory lock first so concurrent ones queue instead of
+   deadlocking. `tests/integration/codes.spec.ts` races five creates.
 4. **An invalid code answered as "no promotion".** C8 refuses it, one way for every reason.
 
 ## Local development

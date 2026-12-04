@@ -1,7 +1,8 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException } from '@nestjs/common';
 import type { Response } from 'express';
-import { currentContext } from '../observability/correlation';
-import { Logger, errorCode } from '../observability/logging';
+import { currentContext } from '../../observability/correlation';
+import { Logger, errorCode } from '../../observability/logging';
+import { ApiError } from '../errors/api-error';
 
 /**
  * 001's error shape for every response that is not a success. Nothing from the
@@ -9,57 +10,6 @@ import { Logger, errorCode } from '../observability/logging';
  * reaches a response.
  */
 const TYPE_BASE = 'https://virtue.app/errors/';
-
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly slug: string,
-    readonly title: string,
-    readonly detail?: string,
-    readonly fields: readonly string[] = [],
-  ) {
-    super(title);
-  }
-
-  static unauthorized(): ApiError {
-    return new ApiError(401, 'unauthorized', 'Authentication required');
-  }
-
-  static forbidden(): ApiError {
-    return new ApiError(403, 'forbidden', 'Permission required');
-  }
-
-  static badRequest(fields: readonly string[]): ApiError {
-    return new ApiError(400, 'bad-request', 'Malformed request', undefined, fields);
-  }
-
-  /** Unknown, or another gym's - indistinguishable on purpose. */
-  static notFound(): ApiError {
-    return new ApiError(404, 'not-found', 'Not found');
-  }
-
-  /** A catalog rule refused the change; `slug` names which. */
-  static conflict(slug: string, title: string): ApiError {
-    return new ApiError(409, slug, title);
-  }
-
-  static unprocessable(slug: string, title: string): ApiError {
-    return new ApiError(422, slug, title);
-  }
-
-  /** The If-Match version is stale: someone changed it first (research R-311). */
-  static preconditionFailed(): ApiError {
-    return new ApiError(412, 'version-mismatch', 'Changed since it was read');
-  }
-
-  static preconditionRequired(): ApiError {
-    return new ApiError(428, 'if-match-required', 'If-Match is required');
-  }
-
-  static dependencyUnavailable(): ApiError {
-    return new ApiError(503, 'dependency-unavailable', 'A required service is unavailable', 'Safe to retry.');
-  }
-}
 
 const GENERIC: Record<number, [string, string]> = {
   400: ['bad-request', 'Malformed request'],
@@ -70,7 +20,7 @@ const GENERIC: Record<number, [string, string]> = {
 };
 
 @Catch()
-export class ErrorFilter implements ExceptionFilter {
+export class ApiErrorFilter implements ExceptionFilter {
   private readonly log = new Logger('http');
 
   catch(exception: unknown, host: ArgumentsHost): void {

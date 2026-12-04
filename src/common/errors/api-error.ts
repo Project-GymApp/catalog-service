@@ -1,0 +1,53 @@
+/**
+ * 001's error shape: fixed text per refusal, never anything from the request.
+ */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly slug: string,
+    readonly title: string,
+    readonly detail?: string,
+    readonly fields: readonly string[] = [],
+  ) {
+    super(title);
+  }
+
+  static unauthorized(): ApiError {
+    return new ApiError(401, 'unauthorized', 'Authentication required');
+  }
+
+  static forbidden(): ApiError {
+    return new ApiError(403, 'forbidden', 'Permission required');
+  }
+
+  static badRequest(fields: readonly string[]): ApiError {
+    return new ApiError(400, 'bad-request', 'Malformed request', undefined, fields);
+  }
+
+  /** Unknown, or another gym's - indistinguishable on purpose. */
+  static notFound(): ApiError {
+    return new ApiError(404, 'not-found', 'Not found');
+  }
+
+  /** A catalog rule refused the change; `slug` names which. */
+  static conflict(slug: string, title: string): ApiError {
+    return new ApiError(409, slug, title);
+  }
+
+  static unprocessable(slug: string, title: string): ApiError {
+    return new ApiError(422, slug, title);
+  }
+
+  /** The If-Match version is stale: someone changed it first (research R-311). */
+  static preconditionFailed(): ApiError {
+    return new ApiError(412, 'version-mismatch', 'Changed since it was read');
+  }
+
+  static preconditionRequired(): ApiError {
+    return new ApiError(428, 'if-match-required', 'If-Match is required');
+  }
+
+  static dependencyUnavailable(): ApiError {
+    return new ApiError(503, 'dependency-unavailable', 'A required service is unavailable', 'Safe to retry.');
+  }
+}

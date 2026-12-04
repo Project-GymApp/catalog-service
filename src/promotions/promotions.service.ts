@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
-import { ApiError } from '../common/error.filter';
+import { ApiError } from '../common/errors/api-error';
 import { type Tx, withTenant } from '../database/db';
 import { announce } from '../messaging/outbox';
-import type { Session } from '../security/session.guard';
+import type { Session } from '../common/interfaces/session.interface';
 import type { CreatePromotionDto, ListPromotionsDto, UpdatePromotionDto } from './dto/promotion.dto';
 
 export type PromotionState = 'scheduled' | 'running' | 'finished';

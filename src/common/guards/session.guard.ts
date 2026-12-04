@@ -1,35 +1,17 @@
-import {
-  type CanActivate,
-  type ExecutionContext,
-  Injectable,
-  SetMetadata,
-  UseGuards,
-  applyDecorators,
-} from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { jwtVerify } from 'jose';
-import { ApiError } from '../common/error.filter';
-import { setContextTenant } from '../observability/correlation';
-import { Keys } from './keys';
+import { setContextTenant } from '../../observability/correlation';
+import { Keys } from '../../security/keys.service';
+import { ApiError } from '../errors/api-error';
+import type { Session } from '../interfaces/session.interface';
 
 /**
  * Staff sessions (001 tokens.md). The gym comes from the verified token's
  * `tenant` claim and nowhere else. A token carrying `token_use` is a service
  * token, never a session (001 C21), and is refused.
  */
-export interface Session {
-  readonly tenantId: string;
-  readonly staffId: string;
-  readonly perms: readonly string[];
-  /** The raw token, forwarded to Organization's C5 (research R-310). */
-  readonly token: string;
-}
-
-export type AuthenticatedRequest = Request & { auth: Session };
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PERMISSION = 'virtue:permission';
 
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -65,21 +47,4 @@ export class SessionGuard implements CanActivate {
     setContextTenant(req.auth.tenantId);
     return true;
   }
-}
-
-@Injectable()
-export class PermissionGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
-
-  canActivate(context: ExecutionContext): boolean {
-    const code = this.reflector.getAllAndOverride<string | undefined>(PERMISSION, [context.getHandler(), context.getClass()]);
-    const req = context.switchToHttp().getRequest<Partial<AuthenticatedRequest>>();
-    if (!code || !req.auth || !req.auth.perms.includes(code)) throw ApiError.forbidden();
-    return true;
-  }
-}
-
-/** A session holding `code`. One decorator applies both guards, so neither can be forgotten. */
-export function RequiresPermission(code: string): MethodDecorator & ClassDecorator {
-  return applyDecorators(SetMetadata(PERMISSION, code), UseGuards(SessionGuard, PermissionGuard));
 }

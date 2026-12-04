@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
-import { PermissionGuard, SessionGuard } from '../security/session.guard';
+import { PermissionGuard } from '../common/guards/permission.guard';
+import { SessionGuard } from '../common/guards/session.guard';
 import { PromotionsController } from './promotions.controller';
 import { PromotionsService } from './promotions.service';
 

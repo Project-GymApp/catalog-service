@@ -2,10 +2,11 @@ import { Controller, Get, Param, ParseUUIDPipe, Query, Req } from '@nestjs/commo
 import { Type } from 'class-transformer';
 import { IsISO8601, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min } from 'class-validator';
 import { decodeCursor, encodeCursor } from '../common/concurrency';
-import { ApiError } from '../common/error.filter';
+import { ApiError } from '../common/errors/api-error';
 import { withTenant } from '../database/db';
 import { Metrics } from '../observability/metrics';
-import { RequiresServiceScope, type ServiceRequest } from '../security/service-token.guard';
+import { RequiresServiceScope } from '../common/decorators/requires-service-scope.decorator';
+import type { ServiceRequest } from '../common/interfaces/service-request.interface';
 
 export class TermsQueryDto {
   @IsUUID() branchId!: string;

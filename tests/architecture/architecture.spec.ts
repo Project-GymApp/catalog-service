@@ -31,7 +31,7 @@ describe('architecture', () => {
 
   it('uses asSystem only in the relay, the scheduler and readiness', () => {
     const users = sources.filter(({ path, text }) => path !== 'database/db.ts' && /\basSystem\(/.test(text)).map((s) => s.path).sort();
-    expect(users).toEqual(['health/health.controller.ts', 'messaging/relay.ts', 'promotions/scheduler.ts']);
+    expect(users).toEqual(['health/database-health.indicator.ts', 'messaging/relay.ts', 'promotions/scheduler.ts']);
   });
 
   it('opens and closes the pool only in the database module', () => {

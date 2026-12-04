@@ -21,7 +21,7 @@ const named = (re: RegExp, set = outside) => set.filter((f) => re.test(f.text)).
 
 /** Files still on the pg pool; empties at T016, then this list goes. */
 const LEGACY_POOL: string[] = [
-  'health/health.controller.ts',
+  'health/database-health.indicator.ts',
   'messaging/outbox.ts',
   'messaging/relay.ts',
   'plans/plans.service.ts',
@@ -32,7 +32,7 @@ const LEGACY_POOL: string[] = [
 
 /** Files allowed to write SQL by hand, each call commented with why (R-705). */
 const RAW_SQL: string[] = [
-  'health/health.controller.ts',
+  'health/database-health.indicator.ts',
   'messaging/outbox.ts',
   'messaging/relay.ts',
   'plans/plans.service.ts',

@@ -1,17 +1,11 @@
-import {
-  type CanActivate,
-  type ExecutionContext,
-  Injectable,
-  SetMetadata,
-  UseGuards,
-  applyDecorators,
-} from '@nestjs/common';
+import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Request } from 'express';
 import { jwtVerify } from 'jose';
-import { ApiError } from '../common/error.filter';
-import { setContextTenant } from '../observability/correlation';
-import { Keys } from './keys';
+import { setContextTenant } from '../../observability/correlation';
+import { Keys } from '../../security/keys.service';
+import { SCOPE } from '../decorators/requires-service-scope.decorator';
+import { ApiError } from '../errors/api-error';
+import type { ServiceRequest } from '../interfaces/service-request.interface';
 
 /**
  * 001 C21 for C8 and C9 (research R-308): RS256, issuer, typ `svc+jwt`,
@@ -19,12 +13,7 @@ import { Keys } from './keys';
  * scope - else 403. Only then is the gym header read.
  */
 export const AUDIENCE = 'catalog';
-const SCOPE = 'virtue:scope';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export interface ServiceRequest extends Request {
-  tenantId?: string;
-}
 
 @Injectable()
 export class ServiceTokenGuard implements CanActivate {
@@ -62,9 +51,4 @@ export class ServiceTokenGuard implements CanActivate {
     setContextTenant(req.tenantId);
     return true;
   }
-}
-
-/** A C21 service token for this service carrying `scope`. */
-export function RequiresServiceScope(scope: string): MethodDecorator & ClassDecorator {
-  return applyDecorators(SetMetadata(SCOPE, scope), UseGuards(ServiceTokenGuard));
 }

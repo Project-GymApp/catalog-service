@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
-import { ApiError } from '../common/error.filter';
+import { ApiError } from '../common/errors/api-error';
 import { type Tx, withTenant } from '../database/db';
 import { announce } from '../messaging/outbox';
 import { OrganizationClient } from '../offerings/organization.client';
-import type { Session } from '../security/session.guard';
+import type { Session } from '../common/interfaces/session.interface';
 import type { CreatePlanDto, ListPlansDto, UpdatePlanDto } from './dto/plan.dto';
 
 export interface PlanView {

@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { etag, ifMatch } from '../common/concurrency';
-import { type AuthenticatedRequest, RequiresPermission } from '../security/session.guard';
+import { RequiresPermission } from '../common/decorators/requires-permission.decorator';
+import type { AuthenticatedRequest } from '../common/interfaces/session.interface';
 import { CreatePlanDto, ListPlansDto, UpdatePlanDto } from './dto/plan.dto';
 import { type PlanView, PlansService } from './plans.service';
 

@@ -24,7 +24,6 @@ const RAW_SQL: string[] = [
   'health/database-health.indicator.ts',
   'messaging/outbox.service.ts',
   'messaging/relay.service.ts',
-  'plans/plans.service.ts',
   'promotions/promotion.scheduler.ts',
   'promotions/promotions.service.ts',
   'purchasable/purchasable.controller.ts',
@@ -45,7 +44,7 @@ describe('architecture: database access', () => {
   });
 
   it('takes repositories only from the unit of work it was given', () => {
-    expect(named(/(?<!\bem)\.(getRepository|createQueryBuilder)\(/)).toEqual([]);
+    expect(named(/(?<!\bem\s*)\.(getRepository|createQueryBuilder)\(/)).toEqual([]);
   });
 
   it('writes SQL by hand only where allowed', () => {

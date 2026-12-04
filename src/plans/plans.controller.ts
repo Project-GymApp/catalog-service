@@ -3,8 +3,11 @@ import type { Response } from 'express';
 import { etag, ifMatch } from '../common/concurrency';
 import { RequiresPermission } from '../common/decorators/requires-permission.decorator';
 import type { AuthenticatedRequest } from '../common/interfaces/session.interface';
-import { CreatePlanDto, ListPlansDto, UpdatePlanDto } from './dto/plan.dto';
-import { type PlanView, PlansService } from './plans.service';
+import { CreatePlanDto } from './dto/create-plan.dto';
+import { ListPlansDto } from './dto/list-plans.dto';
+import { UpdatePlanDto } from './dto/update-plan.dto';
+import type { PlanView } from './interfaces/plan-view.interface';
+import { PlansService } from './plans.service';
 
 /** contracts/staff-api.md - plans. The gym is always the session's. */
 @Controller('api/v1/plans')

@@ -6,21 +6,10 @@ import { type Tx, withTenant } from '../database/db';
 import { announce } from '../messaging/outbox';
 import { OrganizationClient } from '../offerings/organization.client';
 import type { Session } from '../common/interfaces/session.interface';
-import type { CreatePlanDto, ListPlansDto, UpdatePlanDto } from './dto/plan.dto';
-
-export interface PlanView {
-  planId: string;
-  name: string;
-  description: string | null;
-  durationValue: number;
-  durationUnit: string;
-  basePrice: number;
-  status: 'ACTIVE' | 'ARCHIVED';
-  branchIds: string[];
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
+import type { CreatePlanDto } from './dto/create-plan.dto';
+import type { ListPlansDto } from './dto/list-plans.dto';
+import type { UpdatePlanDto } from './dto/update-plan.dto';
+import type { PlanView } from './interfaces/plan-view.interface';
 
 interface PlanRow {
   id: string;

@@ -1,23 +1,12 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
-import { Type } from 'class-transformer';
-import { IsISO8601, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min } from 'class-validator';
 import { decodeCursor, encodeCursor } from '../common/concurrency';
 import { ApiError } from '../common/errors/api-error';
 import { withTenant } from '../database/db';
 import { Metrics } from '../observability/metrics';
 import { RequiresServiceScope } from '../common/decorators/requires-service-scope.decorator';
 import type { ServiceRequest } from '../common/interfaces/service-request.interface';
-
-export class TermsQueryDto {
-  @IsUUID() branchId!: string;
-  @IsOptional() @IsISO8601({ strict: true }) @Matches(/(Z|[+-]\d{2}:\d{2})$/) at?: string;
-  @IsOptional() @IsString() @Matches(/^\s*[A-Za-z0-9-]{1,40}\s*$/) code?: string;
-}
-
-export class BranchPlansQueryDto {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
-  @IsOptional() @IsString() @Matches(/^[A-Za-z0-9_-]{1,300}$/) cursor?: string;
-}
+import { BranchPlansQueryDto } from './dto/branch-plans-query.dto';
+import { TermsQueryDto } from './dto/terms-query.dto';
 
 interface PlanRow {
   id: string;

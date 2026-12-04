@@ -3,8 +3,11 @@ import type { Response } from 'express';
 import { etag, ifMatch } from '../common/concurrency';
 import { RequiresPermission } from '../common/decorators/requires-permission.decorator';
 import type { AuthenticatedRequest } from '../common/interfaces/session.interface';
-import { CreatePromotionDto, ListPromotionsDto, UpdatePromotionDto } from './dto/promotion.dto';
-import { type PromotionView, PromotionsService } from './promotions.service';
+import { CreatePromotionDto } from './dto/create-promotion.dto';
+import { ListPromotionsDto } from './dto/list-promotions.dto';
+import { UpdatePromotionDto } from './dto/update-promotion.dto';
+import type { PromotionView } from './interfaces/promotion-view.interface';
+import { PromotionsService } from './promotions.service';
 
 /** contracts/staff-api.md - promotions, and a plan's promotions. */
 @Controller('api/v1')

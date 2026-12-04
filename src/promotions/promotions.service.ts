@@ -5,24 +5,11 @@ import { ApiError } from '../common/errors/api-error';
 import { type Tx, withTenant } from '../database/db';
 import { announce } from '../messaging/outbox';
 import type { Session } from '../common/interfaces/session.interface';
-import type { CreatePromotionDto, ListPromotionsDto, UpdatePromotionDto } from './dto/promotion.dto';
-
-export type PromotionState = 'scheduled' | 'running' | 'finished';
-
-export interface PromotionView {
-  promotionId: string;
-  name: string;
-  code: string;
-  requirement: string | null;
-  discountType: 'PERCENTAGE' | 'FIXED';
-  discountValue: number;
-  startsAt: string;
-  endsAt: string;
-  endedAt: string | null;
-  state: PromotionState;
-  planIds: string[];
-  version: number;
-}
+import type { CreatePromotionDto } from './dto/create-promotion.dto';
+import type { ListPromotionsDto } from './dto/list-promotions.dto';
+import type { UpdatePromotionDto } from './dto/update-promotion.dto';
+import type { PromotionState } from './interfaces/promotion-state.interface';
+import type { PromotionView } from './interfaces/promotion-view.interface';
 
 interface Row {
   id: string;

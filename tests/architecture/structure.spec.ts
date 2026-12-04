@@ -28,11 +28,6 @@ const EXPORTED_TYPE = /^export (interface|type) /m;
 const PENDING: string[] = [
   'database/db.ts',
   'messaging/outbox.ts',
-  'plans/dto/plan.dto.ts',
-  'plans/plans.service.ts',
-  'promotions/dto/promotion.dto.ts',
-  'promotions/promotions.service.ts',
-  'purchasable/purchasable.controller.ts',
 ];
 
 function violations(): string[] {

@@ -9,7 +9,7 @@ Specification: `specs/007-catalog-service` in the Virtue SaaS repository (`spec.
 
 ## Architecture
 
-NestJS 11 on Node 24 · PostgreSQL through TypeORM 1.1 (own `DataSource`, no `@nestjs/typeorm`) · RabbitMQ through `amqplib` · `jose` ·
+NestJS 11 on Node 24 · PostgreSQL through TypeORM 1.1 (own `DataSource`, no `@nestjs/typeorm`) · RabbitMQ through `amqplib` · Organization through `@nestjs/axios` · `jose` ·
 `@nestjs/config`, `class-validator`, `@nestjs/terminus`, `prom-client`.
 
 | Port | Surface |

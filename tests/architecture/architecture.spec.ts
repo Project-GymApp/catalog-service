@@ -27,4 +27,9 @@ describe('architecture', () => {
   it('serves no DELETE route', () => {
     expect(sources.filter(({ text }) => /@(Delete|All)\(/.test(text)).map((s) => s.path)).toEqual([]);
   });
+
+  it('reaches other services only through src/clients, over HttpService (011 R-711)', () => {
+    expect(sources.filter(({ text }) => /\bfetch\(/.test(text)).map((s) => s.path)).toEqual([]);
+    expect(sources.filter(({ path, text }) => !path.startsWith('clients/') && /@nestjs\/axios|from 'axios'/.test(text)).map((s) => s.path)).toEqual([]);
+  });
 });

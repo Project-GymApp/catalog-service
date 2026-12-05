@@ -3,7 +3,7 @@ import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 import { settle, waitFor } from '../support/wait';
 
-/** User Story 6, FR-020, SC-007, research R-306: starts and ends announced once, as the system. */
+/** Starts and ends announced once, as the system. */
 const at = (s: number) => new Date(Date.now() + s * 1000).toISOString();
 const windows = (events: Awaited<ReturnType<typeof outbox>>, promotionId: string) =>
   events.filter((e) => e.eventType.startsWith('catalog.promotion.') && e.payload.promotionId === promotionId);

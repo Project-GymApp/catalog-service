@@ -54,7 +54,7 @@ export class Gym {
     return res.body as { promotionId: string; code: string; version: number; state: string };
   }
 
-  /** C8 as Membership & Billing would call it. */
+  /** Sale terms as Membership & Billing would ask for them. */
   async terms(planId: string, query: Record<string, string>, scope?: string) {
     const token = await this.service.issuer.service(scope ? { scope } : {});
     const qs = new URLSearchParams(query).toString();

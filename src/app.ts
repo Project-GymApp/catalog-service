@@ -14,10 +14,10 @@ import { HealthModule } from './health/health.module';
 import { correlationMiddleware } from './observability/correlation';
 
 /**
- * Two listeners (research R-201), each its own Nest application over the one
+ * Two listeners, each its own Nest application over the one
  * core:
  *
- * - 8086  `/api/v1/plans`, `/api/v1/promotions` (staff); `/internal/v1` C8 and C9
+ * - 8086  `/api/v1/plans`, `/api/v1/promotions` (staff); `/internal/v1` sale terms (service tokens)
  * - 8186  health and metrics
  *
  * No operator port: nothing here is written by an operator.

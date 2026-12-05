@@ -7,9 +7,8 @@ import type { Announcement } from './interfaces/announcement.interface';
 
 /**
  * Writes an event into `outbox` inside the caller's transaction, so it exists
- * exactly when the change does (FR-019, research R-307). The row holds 001's
- * whole envelope; absent values are JSON null, never "" (the defect 006 found
- * in 002 and 003).
+ * exactly when the change does. The row holds the platform's whole event
+ * envelope; absent values are JSON null, never "".
  */
 @Injectable()
 export class OutboxService {

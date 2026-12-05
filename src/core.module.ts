@@ -9,7 +9,7 @@ import { SchedulerModule } from './promotions/scheduler.module';
 import { Keys } from './security/keys.service';
 
 /**
- * Everything the two listeners share, built once (as 004 and 006): the
+ * Everything the two listeners share, built once: the
  * configuration, the data source, Auth's key set, the Organization client, the broker,
  * the relay, the promotion scheduler and the metrics registry. Configuration is
  * validated from `env` alone and never written back into process.env.

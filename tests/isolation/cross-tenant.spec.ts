@@ -3,7 +3,7 @@ import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
 /**
- * User Story 3, FR-017, SC-005: as gym A, every route against gym B's plans,
+ * As gym A, every route against gym B's plans,
  * promotions and branches answers exactly as for identifiers that never existed.
  */
 describe('cross-tenant (US3)', () => {

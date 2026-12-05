@@ -4,7 +4,7 @@ import { Proxy } from '../support/proxy';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/** User Story 6, FR-019: changes never wait for the broker; their events follow it back, in order, once. */
+/** Changes never wait for the broker; their events follow it back, in order, once. */
 describe('broker outage (US6)', () => {
   it('accepts changes with the broker down and publishes them when it returns', async () => {
     const mq = Proxy.for(process.env.TEST_AMQP_URL!);

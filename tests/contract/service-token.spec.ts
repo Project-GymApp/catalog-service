@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** 001 C21 *Contract tests* on C8 and C9 (FR-016). */
 describe('C8 and C9 accept only a service token for catalog with the route scope', () => {
   let service: RunningService;
   let gym: Gym;

@@ -1,6 +1,6 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-/** `outbox` (migration 004): one row per event, written with the change it announces (research R-307). */
+/** `outbox` (migration 004): one row per event, written with the change it announces. */
 @Entity('outbox')
 export class Outbox {
   @PrimaryColumn('uuid') id!: string;

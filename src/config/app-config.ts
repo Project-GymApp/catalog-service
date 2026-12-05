@@ -24,7 +24,7 @@ export class AppConfig {
   // --- Staff sessions and service tokens, verified against Auth's key set.
   @IsUrl() AUTH_JWKS_URL!: string;
 
-  // --- Organization's C5, for confirming a branch.
+  // --- Organization, for confirming a branch.
   @IsUrl() ORGANIZATION_BASE_URL!: string;
   @PositiveInt() DEPENDENCY_TIMEOUT_MS = 2000;
 

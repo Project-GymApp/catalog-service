@@ -6,7 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { OrganizationClient } from '../../src/clients/organization.client';
 
-/** 011 FR-015: an answer Organization's C5 would never give counts as Organization failing. */
+/** An answer Organization would never give counts as Organization failing. */
 describe('Organization client', () => {
   let body = '';
   let server: Server;

@@ -3,13 +3,13 @@ import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { SignJWT, exportJWK, generateKeyPair, type KeyLike } from 'jose';
 
-/** The four codes this service checks (research R-309). */
+/** The four codes this service checks. */
 export const ALL_PERMS = ['plans.read', 'plans.write', 'promotions.read', 'promotions.write'];
 
 /**
- * A stand-in for Auth's C13: one RS256 key, published as a JWKS on a local
- * port, and the two kinds of token Auth issues - service tokens (001 C21) and
- * staff sessions - so C17's refusals can be tested exactly.
+ * A stand-in for Auth's key set: one RS256 key, published as a JWKS on a local
+ * port, and the two kinds of token Auth issues - service tokens and
+ * staff sessions - so every token refusal can be tested exactly.
  */
 export class TestIssuer {
   private constructor(
@@ -29,7 +29,7 @@ export class TestIssuer {
     return new TestIssuer(privateKey, server, `http://127.0.0.1:${port}/jwks.json`);
   }
 
-  /** A service token as C21 defines it; every field overridable to build a wrong one. */
+  /** A service token as Auth issues it; every field overridable to build a wrong one. */
   service(opts: { aud?: string; scope?: string; expiresIn?: number; typ?: string; tokenUse?: string } = {}): Promise<string> {
     opts = { aud: 'catalog', scope: 'catalog:purchasable-terms catalog:branch-plans', ...opts };
     const now = Math.floor(Date.now() / 1000);

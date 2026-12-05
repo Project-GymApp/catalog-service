@@ -3,7 +3,7 @@ import { isUUID } from 'class-validator';
 import { DataSource, type EntityManager } from 'typeorm';
 
 /**
- * The only route to the database (research R-702, isolation-pattern piece 3).
+ * The only route to the database.
  *
  * `run()` opens one transaction on one connection and, as its first statement,
  * sets `virtue.tenant_id` with `set_config(..., true)` - transaction-local, so
@@ -22,7 +22,7 @@ export class TenantTransaction {
   constructor(private readonly dataSource: DataSource) {}
 
   async run<T>(tenantId: string, work: (em: EntityManager) => Promise<T>): Promise<T> {
-    // Never guess which tenant was meant (isolation-pattern piece 4).
+    // Never guess which tenant was meant.
     if (!isUUID(tenantId, 'loose')) throw new Error('a tenant transaction requires a tenant id');
     return this.open(async (em) => {
       await em.query("SELECT set_config('virtue.tenant_id', $1, true)", [tenantId]);
@@ -35,7 +35,7 @@ export class TenantTransaction {
   }
 
   private async open<T>(work: (em: EntityManager) => Promise<T>): Promise<T> {
-    // Until the database has been reached once (research R-703); answered as
+    // Until the database has been reached once; answered as
     // any database failure always has been.
     if (!this.dataSource.isInitialized) throw new Error('database not available');
     return this.dataSource.transaction(work);

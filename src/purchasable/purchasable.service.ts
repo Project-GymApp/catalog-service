@@ -13,9 +13,9 @@ import type { TermsQueryDto } from './dto/terms-query.dto';
 const invalidCode = () => ApiError.unprocessable('invalid-code', 'The code is not valid for this plan at this time');
 
 /**
- * C8 hands out everything a sale must keep in one answer; a code that does not
- * apply is refused with one answer whatever the reason (research R-308), so the
- * front desk knows at once and nobody learns why. C9 lists what a branch sells.
+ * The sale terms hand out everything a sale must keep in one answer; a code that does not
+ * apply is refused with one answer whatever the reason, so the
+ * front desk knows at once and nobody learns why. The branch offer lists what a branch sells.
  */
 @Injectable()
 export class PurchasableService {

@@ -8,8 +8,7 @@ import { PromotionSchedule } from './entities/promotion-schedule.entity';
 import { Promotion } from './entities/promotion.entity';
 
 /**
- * Announces promotions' starts and ends when they happen (FR-020, research
- * R-306). Due rows are found across gyms in the untenanted schedule; each is
+ * Announces promotions' starts and ends when they happen. Due rows are found across gyms in the untenanted schedule; each is
  * then claimed and announced inside its own gym's scope, in one transaction:
  * the claim (`announced_at`) and the outbox row commit together, and a row
  * already claimed - by an early end or another instance - is skipped. So each

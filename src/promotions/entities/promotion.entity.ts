@@ -4,7 +4,7 @@ import { numericTransformer } from '../../database/numeric.transformer';
 /**
  * `promotions` (migration 003). `codeKey` is `upper(btrim(code))`; the table
  * refuses two overlapping windows with one code (exclusion constraint
- * promotions_code_window, research R-304).
+ * promotions_code_window).
  */
 @Entity('promotions')
 export class Promotion {

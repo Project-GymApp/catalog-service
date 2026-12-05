@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 /**
- * Every event this service publishes is one Audit (006) already records, with
+ * Every event this service publishes is one Audit already records, with
  * the payload fields Audit reads. Read from Audit's own repository - a missing
  * repository fails, never skips.
  */

@@ -3,7 +3,7 @@ import type { Client } from 'pg';
 import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
 
 /**
- * User Story 3, FR-022: 002's isolation guarantees, ported by name and run as
+ * The platform's isolation guarantees, run as
  * catalog_app through a raw client, so they cannot depend on application code.
  */
 const TENANT_TABLES = ['plan_branches', 'plans', 'promotion_plans', 'promotions'];

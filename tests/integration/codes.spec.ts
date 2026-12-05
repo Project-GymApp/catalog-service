@@ -1,7 +1,7 @@
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** FR-009, research R-304: a code never overlaps itself - enforced by the database, under concurrency too. */
+/** A code never overlaps itself - enforced by the database, under concurrency too. */
 const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
 
 describe('codes (US5)', () => {

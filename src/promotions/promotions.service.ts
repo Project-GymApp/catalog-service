@@ -38,11 +38,11 @@ const CODE_KEY = 'upper(btrim(CAST(:code AS text)))';
 const overlaps = () => ApiError.conflict('code-overlaps', 'Another promotion uses this code in an overlapping window');
 
 /**
- * Promotions reached by a code (FR-008-FR-013, Clarification Q1). Changed freely
+ * Promotions reached by a code. Changed freely
  * until they start; then only ended early. Never deleted. The database refuses
- * two overlapping windows with one code (research R-304); the price floor is
- * checked here (R-312). Window changes rewrite the schedule the scheduler
- * announces from (R-306).
+ * two overlapping windows with one code; the price floor is
+ * checked here. Window changes rewrite the schedule the scheduler
+ * announces from.
  */
 @Injectable()
 export class PromotionsService {
@@ -75,7 +75,7 @@ export class PromotionsService {
     });
   }
 
-  /** Scheduled and running promotions on a plan, with code and requirement (FR-013). */
+  /** Scheduled and running promotions on a plan, with code and requirement. */
   async forPlan(session: Session, planId: string): Promise<PromotionView[]> {
     return this.transaction.run(session.tenantId, async (em) => {
       if (!(await em.existsBy(Plan, { id: planId }))) throw ApiError.notFound();
@@ -197,7 +197,7 @@ export class PromotionsService {
   /**
    * Ends a running promotion now, or cancels a scheduled one (its window becomes
    * empty and it never runs). The end is announced in this transaction, by the
-   * staff member, and the scheduler will not announce it again (FR-011, FR-020).
+   * staff member, and the scheduler will not announce it again.
    */
   async end(session: Session, id: string, version: number): Promise<PromotionView> {
     return this.transaction.run(session.tenantId, async (em) => {
@@ -250,7 +250,7 @@ export class PromotionsService {
 
 const belowPrice = () => ApiError.conflict('below-price', 'The discount would take a price below zero');
 
-/** Every plan exists in this gym; a fixed discount is no larger than any covered plan's price (FR-010). */
+/** Every plan exists in this gym; a fixed discount is no larger than any covered plan's price. */
 async function assertPlansCovered(em: EntityManager, planIds: readonly string[], type: string, value: number): Promise<void> {
   const plans = await em.find(Plan, { select: { id: true, basePrice: true }, where: { id: In([...planIds]) } });
   if (plans.length !== planIds.length) throw ApiError.unprocessable('unknown-plan', 'A plan is unknown');
@@ -261,7 +261,7 @@ async function assertPlansCovered(em: EntityManager, planIds: readonly string[],
  * Two transactions writing one code with overlapping windows at once would each
  * wait on the other's uncommitted row in the exclusion constraint and deadlock
  * (40P01). Taking the code's lock first makes the second wait for the first to
- * commit, so the constraint answers it 23P01 - code-overlaps - as R-304 intends.
+ * commit, so the constraint answers it 23P01 - code-overlaps - instead of a deadlock.
  * Raw SQL: an advisory lock has no ORM form.
  */
 async function lockCode(em: EntityManager, tenantId: string, code: string): Promise<void> {

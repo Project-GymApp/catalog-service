@@ -23,10 +23,10 @@ const nameTaken = () => ApiError.conflict('name-taken', 'This gym already has a 
 const NAME_KEY = 'lower(btrim(CAST(:name AS text)))';
 
 /**
- * Plans and where they are offered (FR-001-FR-007). Nothing here deletes:
+ * Plans and where they are offered. Nothing here deletes:
  * archiving changes a status, and a branch no longer offering a plan is a row
- * switched off (research R-302). Branches are confirmed with Organization
- * before the transaction opens (FR-006, 001 FR-242).
+ * switched off. Branches are confirmed with Organization
+ * before the transaction opens.
  */
 @Injectable()
 export class PlansService {
@@ -222,7 +222,7 @@ export class PlansService {
 }
 
 /**
- * FR-010 from the plan's side: a price may not drop below a fixed discount of a
+ * From the plan's side: a price may not drop below a fixed discount of a
  * promotion covering it that is scheduled or running.
  */
 async function assertAboveFixedDiscounts(em: EntityManager, planId: string, price: number): Promise<void> {

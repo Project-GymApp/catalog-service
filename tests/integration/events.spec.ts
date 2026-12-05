@@ -3,7 +3,7 @@ import { EventListener } from '../support/listener';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/** User Story 6, FR-018, FR-019, SC-006: one event per change, published, naming the staff member. */
+/** One event per change, published, naming the staff member. */
 describe('events (US6)', () => {
   let service: RunningService;
   let gym: Gym;

@@ -2,7 +2,7 @@ import { asOwner, outbox } from '../support/db';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** User Story 4, FR-003-FR-005, R-311: the catalog evolves; nothing is deleted; edits do not collide. */
+/** The catalog evolves; nothing is deleted; edits do not collide. */
 describe('plan lifecycle (US4)', () => {
   let service: RunningService;
   let gym: Gym;

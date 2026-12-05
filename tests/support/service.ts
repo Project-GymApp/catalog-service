@@ -7,7 +7,7 @@ import { TestIssuer } from './tokens';
 
 /**
  * One running instance with its own token issuer and Organization stand-in, and
- * small helpers to call it as a staff member or as a C21 caller.
+ * small helpers to call it as a staff member or as a service-token caller.
  */
 export class RunningService {
   private constructor(

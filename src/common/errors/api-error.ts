@@ -1,5 +1,5 @@
 /**
- * 001's error shape: fixed text per refusal, never anything from the request.
+ * The platform's error shape: fixed text per refusal, never anything from the request.
  */
 export class ApiError extends Error {
   constructor(
@@ -38,7 +38,7 @@ export class ApiError extends Error {
     return new ApiError(422, slug, title);
   }
 
-  /** The If-Match version is stale: someone changed it first (research R-311). */
+  /** The If-Match version is stale: someone changed it first. */
   static preconditionFailed(): ApiError {
     return new ApiError(412, 'version-mismatch', 'Changed since it was read');
   }

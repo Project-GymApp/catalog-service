@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** User Story 2, FR-014, FR-015, SC-002, SC-004: contracts/purchasable-terms.md. */
 describe('C8 and C9 (US2)', () => {
   let service: RunningService;
   let gym: Gym;

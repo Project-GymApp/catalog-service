@@ -11,11 +11,10 @@ import { Logger, errorCode } from '../observability/logging';
 import { BranchDto } from './dto/branch.dto';
 
 /**
- * Organization's C5, to confirm a branch before a plan is offered there (FR-006,
- * research R-310). Forwards the staff member's session - the credential C5
- * accepts, and where Organization takes the gym from (001 C21). One attempt,
+ * Confirms a branch with Organization before a plan is offered there.
+ * Forwards the staff member's session - the credential Organization accepts here, and where Organization takes the gym from. One attempt,
  * 2 s; no answer refuses the change rather than recording it unverified.
- * Called before any transaction opens (001 FR-242).
+ * Called before any transaction opens.
  */
 @Injectable()
 export class OrganizationClient {
@@ -47,7 +46,7 @@ export class OrganizationClient {
       this.log.warn('Organization refused the branch check', { detail: String(res.status) });
       throw ApiError.dependencyUnavailable();
     }
-    // An answer that cannot be read is Organization failing (011 FR-015).
+    // An answer that cannot be read is Organization failing.
     try {
       return parseAs(BranchDto, res.data).status === 'ACTIVE';
     } catch {

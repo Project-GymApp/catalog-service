@@ -3,7 +3,7 @@ import { asOwner } from '../support/db';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** User Story 5, FR-008, FR-010, FR-011, FR-013: promotions as codes, changed until they start, never deleted. */
+/** Promotions as codes, changed until they start, never deleted. */
 const iso = (msFromNow: number) => new Date(Date.now() + msFromNow).toISOString();
 
 describe('promotions (US5)', () => {

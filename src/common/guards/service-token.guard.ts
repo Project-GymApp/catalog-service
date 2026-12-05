@@ -9,7 +9,7 @@ import { ApiError } from '../errors/api-error';
 import type { ServiceRequest } from '../interfaces/service-request.interface';
 
 /**
- * 001 C21 for C8 and C9 (research R-308): RS256, issuer, typ `svc+jwt`,
+ * Service tokens for the internal routes: RS256, issuer, typ `svc+jwt`,
  * `token_use` service, audience `catalog`, 30 s skew - else 401; the route's
  * scope - else 403. Only then is the gym header read.
  */

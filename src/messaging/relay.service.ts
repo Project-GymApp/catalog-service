@@ -7,7 +7,7 @@ import { Outbox } from './entities/outbox.entity';
 
 /**
  * Drains the outbox in occurrence order, marking a row published only after the
- * broker confirms it (research R-307). At-least-once: a crash between confirm
+ * broker confirms it. At-least-once: a crash between confirm
  * and commit republishes, which every consumer deduplicates on eventId. A
  * failure stops the pass so order is kept.
  */

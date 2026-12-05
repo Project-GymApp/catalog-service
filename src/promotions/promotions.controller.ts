@@ -9,7 +9,6 @@ import { UpdatePromotionDto } from './dto/update-promotion.dto';
 import type { PromotionView } from './interfaces/promotion-view.interface';
 import { PromotionsService } from './promotions.service';
 
-/** contracts/staff-api.md - promotions, and a plan's promotions. */
 @Controller('api/v1')
 export class PromotionsController {
   constructor(private readonly promotions: PromotionsService) {}

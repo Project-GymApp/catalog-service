@@ -15,7 +15,8 @@ describe('C8 and C9 (US2)', () => {
 
   it('C8 returns every field, in one answer, with no promotion when no code is given', async () => {
     const [a, b] = [gym.branch(), gym.branch()];
-    const plan = await gym.plan({ name: 'Mensual Full', description: 'Todo', durationValue: 1, durationUnit: 'MONTH', basePrice: 120000, branchIds: [a, b] });
+    const yoga = gym.activity();
+    const plan = await gym.plan({ name: 'Mensual Full', description: 'Todo', durationValue: 1, durationUnit: 'MONTH', basePrice: 120000, branchIds: [a, b], includedActivityIds: [yoga] });
     const started = Date.now();
     const res = await gym.terms(plan.planId, { branchId: a });
     expect(Date.now() - started).toBeLessThan(1000);
@@ -28,6 +29,7 @@ describe('C8 and C9 (US2)', () => {
       durationUnit: 'MONTH',
       basePrice: 120000,
       offeredBranchIds: [a, b].sort(),
+      includedActivityIds: [yoga],
       promotion: null,
     });
   });

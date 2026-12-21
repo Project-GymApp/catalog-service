@@ -11,4 +11,5 @@ export class CreatePlanDto {
   @IsIn(DURATION_UNITS) durationUnit!: DurationUnit;
   @Money() basePrice!: number;
   @IsArray() @ArrayUnique() @ArrayMaxSize(100) @IsUUID('all', { each: true }) branchIds!: string[];
+  @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(100) @IsUUID('all', { each: true }) includedActivityIds?: string[];
 }

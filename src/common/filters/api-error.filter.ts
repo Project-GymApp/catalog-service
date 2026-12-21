@@ -30,9 +30,10 @@ export class ApiErrorFilter implements ExceptionFilter {
     let title = 'Unexpected error';
     let detail: string | undefined;
     let fields: readonly string[] = [];
+    let extra: Record<string, unknown> = {};
 
     if (exception instanceof ApiError) {
-      ({ status, slug, title, detail, fields } = exception);
+      ({ status, slug, title, detail, fields, extra } = exception);
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       [slug, title] = GENERIC[status] ?? ['error', 'Request failed'];
@@ -46,6 +47,7 @@ export class ApiErrorFilter implements ExceptionFilter {
       status,
       ...(detail ? { detail } : {}),
       ...(fields.length ? { fields } : {}),
+      ...extra,
       traceId: currentContext()?.traceId,
     });
   }

@@ -8,6 +8,8 @@ export class ApiError extends Error {
     readonly title: string,
     readonly detail?: string,
     readonly fields: readonly string[] = [],
+    /** What the caller needs to act, e.g. which id was refused. */
+    readonly extra: Record<string, unknown> = {},
   ) {
     super(title);
   }
@@ -34,8 +36,8 @@ export class ApiError extends Error {
     return new ApiError(409, slug, title);
   }
 
-  static unprocessable(slug: string, title: string): ApiError {
-    return new ApiError(422, slug, title);
+  static unprocessable(slug: string, title: string, extra: Record<string, unknown> = {}): ApiError {
+    return new ApiError(422, slug, title, undefined, [], extra);
   }
 
   /** The If-Match version is stale: someone changed it first. */

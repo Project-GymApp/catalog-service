@@ -137,10 +137,13 @@ components:
         basePrice: { type: number }
         status: { type: string, enum: [ACTIVE, ARCHIVED] }
         branchIds: { type: array, items: { type: string, format: uuid } }
+        includedActivityIds: { type: array, items: { type: string, format: uuid }, description: Activities the plan includes (014) }
         version: { type: integer }
     PlanInput:
       type: object
       required: [name, durationValue, durationUnit, basePrice, branchIds]
+      properties:
+        includedActivityIds: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid }, description: 'Each an ACTIVE activity of the gym (C34), else 422 activity-not-active naming it' }
     PlanChange: { type: object }
     PromotionInput:
       type: object

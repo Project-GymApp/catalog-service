@@ -11,4 +11,5 @@ export class UpdatePlanDto {
   @IsOptional() @IsIn(DURATION_UNITS) durationUnit?: DurationUnit;
   @IsOptional() @Money() basePrice?: number;
   @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(100) @IsUUID('all', { each: true }) branchIds?: string[];
+  @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(100) @IsUUID('all', { each: true }) includedActivityIds?: string[];
 }

@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { type EntityManager, In } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { OrganizationClient } from '../clients/organization.client';
+import { SchedulingClient } from '../clients/scheduling.client';
 import { decodeCursor, encodeCursor, pgCode, pgConstraint } from '../common/concurrency';
 import { ApiError } from '../common/errors/api-error';
 import type { Session } from '../common/interfaces/session.interface';
@@ -14,6 +15,7 @@ import type { CreatePlanDto } from './dto/create-plan.dto';
 import type { ListPlansDto } from './dto/list-plans.dto';
 import type { UpdatePlanDto } from './dto/update-plan.dto';
 import { PlanBranch } from './entities/plan-branch.entity';
+import { PlanIncludedActivity } from './entities/plan-included-activity.entity';
 import { Plan } from './entities/plan.entity';
 import type { PlanView } from './interfaces/plan-view.interface';
 
@@ -25,13 +27,14 @@ const NAME_KEY = 'lower(btrim(CAST(:name AS text)))';
 /**
  * Plans and where they are offered. Nothing here deletes:
  * archiving changes a status, and a branch no longer offering a plan is a row
- * switched off. Branches are confirmed with Organization
- * before the transaction opens.
+ * switched off, as is an activity no longer included. Branches are confirmed
+ * with Organization, and activities with Scheduling, before the transaction opens.
  */
 @Injectable()
 export class PlansService {
   constructor(
     private readonly organization: OrganizationClient,
+    private readonly scheduling: SchedulingClient,
     private readonly outbox: OutboxService,
     private readonly transaction: TenantTransaction,
   ) {}
@@ -51,7 +54,7 @@ export class PlansService {
       if (after) query.andWhere('(p.nameKey, p.id) > (:afterKey, CAST(:afterId AS uuid))', { afterKey: after[0], afterId: after[1] });
       const rows = await query.orderBy('p.nameKey').addOrderBy('p.id').limit(limit + 1).getMany();
       const page = rows.slice(0, limit);
-      const items = await this.withBranches(em, page);
+      const items = await this.withLinks(em, page);
       const last = page[page.length - 1];
       return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.nameKey, last.id) : null };
     });
@@ -60,12 +63,14 @@ export class PlansService {
   async get(session: Session, planId: string): Promise<PlanView> {
     return this.transaction.run(session.tenantId, async (em) => {
       const row = await this.find(em, planId);
-      return (await this.withBranches(em, [row]))[0];
+      return (await this.withLinks(em, [row]))[0];
     });
   }
 
   async create(session: Session, dto: CreatePlanDto): Promise<PlanView> {
+    const activityIds = dto.includedActivityIds ?? [];
     await this.confirmBranches(dto.branchIds, session);
+    await this.confirmActivities(activityIds, session.tenantId);
     const id = randomUUID();
     try {
       return await this.transaction.run(session.tenantId, async (em) => {
@@ -88,13 +93,16 @@ export class PlansService {
         if (dto.branchIds.length) {
           await em.insert(PlanBranch, dto.branchIds.map((branchId) => ({ tenantId: session.tenantId, planId: id, branchId })));
         }
+        if (activityIds.length) {
+          await em.insert(PlanIncludedActivity, activityIds.map((activityId) => ({ tenantId: session.tenantId, planId: id, activityId })));
+        }
         await this.outbox.announce(em, {
           tenantId: session.tenantId,
           eventType: 'catalog.plan.created',
           actorStaffId: session.staffId,
           payload: { planId: id, name: dto.name, basePrice: dto.basePrice },
         });
-        return (await this.withBranches(em, [await this.find(em, id)]))[0];
+        return (await this.withLinks(em, [await this.find(em, id)]))[0];
       });
     } catch (err) {
       if (pgCode(err) === '23505' && pgConstraint(err) === 'plans_tenant_name') throw nameTaken();
@@ -103,11 +111,13 @@ export class PlansService {
   }
 
   async update(session: Session, planId: string, version: number, dto: UpdatePlanDto): Promise<PlanView> {
-    // Only branches being added need confirming; that happens before any transaction.
+    // Only branches and activities being added need confirming; that happens before any transaction.
     const current = await this.get(session, planId);
     if (current.version !== version) throw ApiError.preconditionFailed();
     const adding = (dto.branchIds ?? []).filter((b) => !current.branchIds.includes(b));
     await this.confirmBranches(adding, session);
+    const including = (dto.includedActivityIds ?? []).filter((a) => !current.includedActivityIds.includes(a));
+    await this.confirmActivities(including, session.tenantId);
 
     try {
       return await this.transaction.run(session.tenantId, async (em) => {
@@ -142,7 +152,24 @@ export class PlansService {
           if (removing.length || adding.length) changed.push('branches');
         }
 
-        if (changed.length === 0) return (await this.withBranches(em, [row]))[0];
+        if (dto.includedActivityIds) {
+          const dropping = current.includedActivityIds.filter((a) => !dto.includedActivityIds!.includes(a));
+          if (dropping.length) {
+            await em.update(PlanIncludedActivity, { planId, activityId: In(dropping) }, { active: false, updatedAt: () => 'now()' });
+          }
+          if (including.length) {
+            await em
+              .createQueryBuilder()
+              .insert()
+              .into(PlanIncludedActivity)
+              .values(including.map((activityId) => ({ tenantId: session.tenantId, planId, activityId, active: true, updatedAt: () => 'now()' })))
+              .orUpdate(['active', 'updated_at'], ['plan_id', 'activity_id'])
+              .execute();
+          }
+          if (dropping.length || including.length) changed.push('includedActivities');
+        }
+
+        if (changed.length === 0) return (await this.withLinks(em, [row]))[0];
 
         const set: QueryDeepPartialEntity<Plan> = { version: () => 'version + 1', updatedAt: () => 'now()' };
         if (dto.name != null) Object.assign(set, { name: dto.name, nameKey: () => NAME_KEY });
@@ -163,7 +190,7 @@ export class PlansService {
           actorStaffId: session.staffId,
           payload: { planId, changedFields: changed },
         });
-        return (await this.withBranches(em, [await this.find(em, planId)]))[0];
+        return (await this.withLinks(em, [await this.find(em, planId)]))[0];
       });
     } catch (err) {
       if (pgCode(err) === '23505' && pgConstraint(err) === 'plans_tenant_name') throw nameTaken();
@@ -175,7 +202,7 @@ export class PlansService {
   async setStatus(session: Session, planId: string, version: number, status: 'ACTIVE' | 'ARCHIVED'): Promise<PlanView> {
     return this.transaction.run(session.tenantId, async (em) => {
       const row = await this.find(em, planId, true);
-      if (row.status === status) return (await this.withBranches(em, [row]))[0];
+      if (row.status === status) return (await this.withLinks(em, [row]))[0];
       if (row.version !== version) throw ApiError.preconditionFailed();
       await em.update(Plan, { id: planId }, { status, version: () => 'version + 1', updatedAt: () => 'now()' });
       await this.outbox.announce(em, {
@@ -184,7 +211,7 @@ export class PlansService {
         actorStaffId: session.staffId,
         payload: { planId },
       });
-      return (await this.withBranches(em, [await this.find(em, planId)]))[0];
+      return (await this.withLinks(em, [await this.find(em, planId)]))[0];
     });
   }
 
@@ -196,15 +223,25 @@ export class PlansService {
     }
   }
 
+  private async confirmActivities(activityIds: readonly string[], tenantId: string): Promise<void> {
+    for (const activityId of activityIds) {
+      if (!(await this.scheduling.isActiveActivity(tenantId, activityId))) {
+        throw ApiError.unprocessable('activity-not-active', 'An activity is unknown or archived', { activityId });
+      }
+    }
+  }
+
   private async find(em: EntityManager, planId: string, lock = false): Promise<Plan> {
     const row = await em.findOne(Plan, { where: { id: planId }, lock: lock ? { mode: 'pessimistic_write' } : undefined });
     if (!row) throw ApiError.notFound();
     return row;
   }
 
-  private async withBranches(em: EntityManager, rows: Plan[]): Promise<PlanView[]> {
+  private async withLinks(em: EntityManager, rows: Plan[]): Promise<PlanView[]> {
     if (rows.length === 0) return [];
-    const links = await em.find(PlanBranch, { where: { planId: In(rows.map((r) => r.id)), active: true }, order: { branchId: 'ASC' } });
+    const where = { planId: In(rows.map((r) => r.id)), active: true };
+    const links = await em.find(PlanBranch, { where, order: { branchId: 'ASC' } });
+    const activities = await em.find(PlanIncludedActivity, { where, order: { activityId: 'ASC' } });
     return rows.map((r) => ({
       planId: r.id,
       name: r.name,
@@ -214,6 +251,7 @@ export class PlansService {
       basePrice: r.basePrice,
       status: r.status,
       branchIds: links.filter((l) => l.planId === r.id).map((l) => l.branchId),
+      includedActivityIds: activities.filter((a) => a.planId === r.id).map((a) => a.activityId),
       version: r.version,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),

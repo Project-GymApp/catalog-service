@@ -28,6 +28,12 @@ export class AppConfig {
   @IsUrl() ORGANIZATION_BASE_URL!: string;
   @PositiveInt() DEPENDENCY_TIMEOUT_MS = 2000;
 
+  // --- Scheduling (C34, a plan's included activities), called with this service's own token (C21).
+  @IsUrl() SCHEDULING_BASE_URL!: string;
+  @IsUrl() AUTH_TOKEN_URL!: string;
+  @IsString() @MinLength(1) CATALOG_SERVICE_KEY_FILE!: string;
+  @IsString() @MinLength(1) CATALOG_SERVICE_KEY_ID!: string;
+
   @Port() APP_PORT = 8086;
   @Port() MANAGEMENT_PORT = 8186;
 }

@@ -6,6 +6,10 @@ const VALID = {
   BROKER_URL: 'amqp://virtue:broker-pw@localhost:5672',
   AUTH_JWKS_URL: 'http://localhost:8083/internal/v1/.well-known/jwks.json',
   ORGANIZATION_BASE_URL: 'http://localhost:8081',
+  SCHEDULING_BASE_URL: 'http://localhost:8090',
+  AUTH_TOKEN_URL: 'http://localhost:8083/internal/v1/oauth/token',
+  CATALOG_SERVICE_KEY_FILE: './keys/catalog-private.pem',
+  CATALOG_SERVICE_KEY_ID: 'dev-1',
 };
 
 describe('configuration', () => {

@@ -20,6 +20,10 @@ export class Gym {
     return this.service.organization.branch(this.tenantId, status);
   }
 
+  activity(status: 'ACTIVE' | 'ARCHIVED' = 'ACTIVE'): string {
+    return this.service.scheduling.activity(this.tenantId, status);
+  }
+
   call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
     return this.service.call(method, path, this.token, body, headers);
   }
@@ -35,7 +39,7 @@ export class Gym {
       ...overrides,
     });
     if (res.status !== 201) throw new Error(`plan not created: ${res.status} ${JSON.stringify(res.body)}`);
-    return res.body as { planId: string; branchIds: string[]; version: number; name: string; basePrice: number };
+    return res.body as { planId: string; branchIds: string[]; includedActivityIds: string[]; version: number; name: string; basePrice: number };
   }
 
   /** Creates a promotion running now unless told otherwise; returns its view. */

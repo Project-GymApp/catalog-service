@@ -30,6 +30,17 @@ export class Metrics {
     registers: [this.registry],
   });
 
+  private readonly calls = new Counter({
+    name: 'catalog_dependency_calls_total',
+    help: 'Outbound calls by dependency and outcome',
+    labelNames: ['dependency', 'outcome'] as const,
+    registers: [this.registry],
+  });
+
+  call(dependency: 'scheduling' | 'auth', outcome: 'ok' | 'refused' | 'unavailable'): void {
+    this.calls.inc({ dependency, outcome });
+  }
+
   event(type: string): void {
     this.published.inc({ type });
   }

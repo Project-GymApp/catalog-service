@@ -4,6 +4,7 @@ import { ApiError } from '../common/errors/api-error';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { Metrics } from '../observability/metrics';
 import { PlanBranch } from '../plans/entities/plan-branch.entity';
+import { PlanIncludedActivity } from '../plans/entities/plan-included-activity.entity';
 import { Plan } from '../plans/entities/plan.entity';
 import { PromotionPlan } from '../promotions/entities/promotion-plan.entity';
 import { Promotion } from '../promotions/entities/promotion.entity';
@@ -35,6 +36,8 @@ export class PurchasableService {
         const branches = (await em.find(PlanBranch, { where: { planId, active: true }, order: { branchId: 'ASC' } })).map((b) => b.branchId);
         if (!branches.includes(q.branchId.toLowerCase())) throw ApiError.conflict('not-offered-here', 'This plan is not offered at this branch');
 
+        const activities = await em.find(PlanIncludedActivity, { where: { planId, active: true }, order: { activityId: 'ASC' } });
+
         let promotion = null;
         if (code !== undefined) {
           const p = await em
@@ -61,6 +64,7 @@ export class PurchasableService {
           durationUnit: plan.durationUnit,
           basePrice: plan.basePrice,
           offeredBranchIds: branches,
+          includedActivityIds: activities.map((a) => a.activityId),
           promotion,
         };
       });

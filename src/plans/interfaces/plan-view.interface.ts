@@ -7,7 +7,6 @@ export interface PlanView {
   basePrice: number;
   status: 'ACTIVE' | 'ARCHIVED';
   branchIds: string[];
-  /** Activities of Scheduling this plan includes (014 FR-031). */
   includedActivityIds: string[];
   version: number;
   createdAt: string;

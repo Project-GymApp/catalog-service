@@ -6,10 +6,6 @@ import { FakeOrganization } from './organization';
 import { FakeScheduling } from './scheduling';
 import { TestIssuer } from './tokens';
 
-/**
- * One running instance with its own token issuer and Organization stand-in, and
- * small helpers to call it as a staff member or as a service-token caller.
- */
 export class RunningService {
   private constructor(
     readonly core: INestApplicationContext,
@@ -47,7 +43,6 @@ export class RunningService {
     return (await this.listeners.management.getUrl()).replace('[::1]', '127.0.0.1');
   }
 
-  /** A JSON call with `token` as bearer; returns status, parsed body and headers. */
   async call(method: string, path: string, token?: string, body?: unknown, headers: Record<string, string> = {}) {
     const res = await fetch(`${this.base}${path}`, {
       method,

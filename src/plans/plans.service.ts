@@ -21,15 +21,8 @@ import type { PlanView } from './interfaces/plan-view.interface';
 
 const nameTaken = () => ApiError.conflict('name-taken', 'This gym already has a plan with that name');
 
-/** The table checks `name_key = lower(btrim(name))`, so the key is computed by the same functions. */
 const NAME_KEY = 'lower(btrim(CAST(:name AS text)))';
 
-/**
- * Plans and where they are offered. Nothing here deletes:
- * archiving changes a status, and a branch no longer offering a plan is a row
- * switched off, as is an activity no longer included. Branches are confirmed
- * with Organization, and activities with Scheduling, before the transaction opens.
- */
 @Injectable()
 export class PlansService {
   constructor(
@@ -111,7 +104,6 @@ export class PlansService {
   }
 
   async update(session: Session, planId: string, version: number, dto: UpdatePlanDto): Promise<PlanView> {
-    // Only branches and activities being added need confirming; that happens before any transaction.
     const current = await this.get(session, planId);
     if (current.version !== version) throw ApiError.preconditionFailed();
     const adding = (dto.branchIds ?? []).filter((b) => !current.branchIds.includes(b));
@@ -198,7 +190,6 @@ export class PlansService {
     }
   }
 
-  /** Archive or reactivate. Idempotent: already in that state is an answer, not a change. */
   async setStatus(session: Session, planId: string, version: number, status: 'ACTIVE' | 'ARCHIVED'): Promise<PlanView> {
     return this.transaction.run(session.tenantId, async (em) => {
       const row = await this.find(em, planId, true);
@@ -259,10 +250,6 @@ export class PlansService {
   }
 }
 
-/**
- * From the plan's side: a price may not drop below a fixed discount of a
- * promotion covering it that is scheduled or running.
- */
 async function assertAboveFixedDiscounts(em: EntityManager, planId: string, price: number): Promise<void> {
   const below = await em
     .createQueryBuilder(Promotion, 'p')

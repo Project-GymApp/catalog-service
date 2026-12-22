@@ -17,7 +17,6 @@ import { Promotion } from './entities/promotion.entity';
 import type { PromotionState } from './interfaces/promotion-state.interface';
 import type { PromotionView } from './interfaces/promotion-view.interface';
 
-/** A row's window end: its planned end, or when it was ended early. */
 const effectiveEnd = (r: Promotion): Date => (r.endedAt && r.endedAt < r.endsAt ? r.endedAt : r.endsAt);
 
 function stateOf(r: Promotion, now = new Date()): PromotionState {
@@ -25,25 +24,16 @@ function stateOf(r: Promotion, now = new Date()): PromotionState {
   return now < effectiveEnd(r) && now >= r.startsAt ? 'running' : 'finished';
 }
 
-/** The same windows as stateOf, as conditions on alias p. */
 const STATE_WHERE: Record<PromotionState, string> = {
   scheduled: 'p.startsAt > now() AND p.endedAt IS NULL',
   running: 'p.startsAt <= now() AND LEAST(p.endsAt, COALESCE(p.endedAt, p.endsAt)) > now()',
   finished: 'LEAST(p.endsAt, COALESCE(p.endedAt, p.endsAt)) <= now()',
 };
 
-/** The table checks `code_key = upper(btrim(code))`, so the key is computed by the same functions. */
 const CODE_KEY = 'upper(btrim(CAST(:code AS text)))';
 
 const overlaps = () => ApiError.conflict('code-overlaps', 'Another promotion uses this code in an overlapping window');
 
-/**
- * Promotions reached by a code. Changed freely
- * until they start; then only ended early. Never deleted. The database refuses
- * two overlapping windows with one code; the price floor is
- * checked here. Window changes rewrite the schedule the scheduler
- * announces from.
- */
 @Injectable()
 export class PromotionsService {
   constructor(
@@ -75,7 +65,6 @@ export class PromotionsService {
     });
   }
 
-  /** Scheduled and running promotions on a plan, with code and requirement. */
   async forPlan(session: Session, planId: string): Promise<PromotionView[]> {
     return this.transaction.run(session.tenantId, async (em) => {
       if (!(await em.existsBy(Plan, { id: planId }))) throw ApiError.notFound();
@@ -194,11 +183,6 @@ export class PromotionsService {
     }
   }
 
-  /**
-   * Ends a running promotion now, or cancels a scheduled one (its window becomes
-   * empty and it never runs). The end is announced in this transaction, by the
-   * staff member, and the scheduler will not announce it again.
-   */
   async end(session: Session, id: string, version: number): Promise<PromotionView> {
     return this.transaction.run(session.tenantId, async (em) => {
       const row = await this.find(em, id, true);
@@ -207,7 +191,6 @@ export class PromotionsService {
       if (state === 'finished') throw ApiError.conflict('already-finished', 'This promotion has already finished');
       const endedAt = state === 'scheduled' ? row.startsAt : new Date();
       await em.update(Promotion, { id }, { endedAt, version: () => 'version + 1', updatedAt: () => 'now()' });
-      // Never started: nothing to announce as started. Ended: announced now, once.
       await em.update(
         PromotionSchedule,
         { promotionId: id, announcedAt: IsNull(), ...(state === 'scheduled' ? {} : { kind: 'END' as const }) },
@@ -250,20 +233,12 @@ export class PromotionsService {
 
 const belowPrice = () => ApiError.conflict('below-price', 'The discount would take a price below zero');
 
-/** Every plan exists in this gym; a fixed discount is no larger than any covered plan's price. */
 async function assertPlansCovered(em: EntityManager, planIds: readonly string[], type: string, value: number): Promise<void> {
   const plans = await em.find(Plan, { select: { id: true, basePrice: true }, where: { id: In([...planIds]) } });
   if (plans.length !== planIds.length) throw ApiError.unprocessable('unknown-plan', 'A plan is unknown');
   if (type === 'FIXED' && plans.some((p) => value > p.basePrice)) throw belowPrice();
 }
 
-/**
- * Two transactions writing one code with overlapping windows at once would each
- * wait on the other's uncommitted row in the exclusion constraint and deadlock
- * (40P01). Taking the code's lock first makes the second wait for the first to
- * commit, so the constraint answers it 23P01 - code-overlaps - instead of a deadlock.
- * Raw SQL: an advisory lock has no ORM form.
- */
 async function lockCode(em: EntityManager, tenantId: string, code: string): Promise<void> {
   await em.query("SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || upper(btrim($2)), 0))", [tenantId, code]);
 }

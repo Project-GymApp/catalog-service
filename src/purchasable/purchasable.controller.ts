@@ -5,7 +5,6 @@ import { BranchPlansQueryDto } from './dto/branch-plans-query.dto';
 import { TermsQueryDto } from './dto/terms-query.dto';
 import { PurchasableService } from './purchasable.service';
 
-/** A plan's sale terms and a branch's offer, for Membership & Billing, behind service tokens. */
 @Controller('internal/v1')
 export class PurchasableController {
   constructor(private readonly purchasable: PurchasableService) {}

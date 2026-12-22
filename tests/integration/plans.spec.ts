@@ -1,7 +1,6 @@
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** An owner builds the gym's offer. */
 describe('plans (US1)', () => {
   let service: RunningService;
   let gym: Gym;

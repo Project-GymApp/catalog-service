@@ -2,10 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
 
-/**
- * The platform's isolation guarantees, run as
- * catalog_app through a raw client, so they cannot depend on application code.
- */
 const TENANT_TABLES = ['plan_branches', 'plan_included_activities', 'plans', 'promotion_plans', 'promotions'];
 const UNTENANTED = ['migrations', 'outbox', 'promotion_schedule'];
 

@@ -3,16 +3,10 @@ import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { decodeJwt } from 'jose';
 
-/**
- * A stand-in for Organization's branch check. Like the real one, it answers only a
- * forwarded staff session and takes the gym from it, so a branch of another
- * gym is a 404. `down()` makes it unreachable.
- */
 export class FakeOrganization {
   private readonly branches = new Map<string, { tenantId: string; status: 'ACTIVE' | 'INACTIVE' }>();
   private server?: Server;
   port = 0;
-  /** Every Authorization header received, to prove the session was forwarded. */
   readonly seen: string[] = [];
 
   static async start(): Promise<FakeOrganization> {

@@ -3,7 +3,6 @@ import { EventListener } from '../support/listener';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/** One event per change, published, naming the staff member. */
 describe('events (US6)', () => {
   let service: RunningService;
   let gym: Gym;
@@ -25,10 +24,8 @@ describe('events (US6)', () => {
     await gym.call('PATCH', `/api/v1/plans/${plan.planId}`, { name: 'Eventos 2' }, { 'If-Match': '"1"' });
     await gym.call('POST', `/api/v1/plans/${plan.planId}/archive`, undefined, { 'If-Match': '"2"' });
     await gym.call('POST', `/api/v1/plans/${plan.planId}/reactivate`, undefined, { 'If-Match': '"3"' });
-    // Refused changes publish nothing.
     await gym.call('PATCH', `/api/v1/plans/${plan.planId}`, { name: 'x' }, { 'If-Match': '"1"' });
 
-    // Each drain takes only what arrived since the last: keep them all.
     const got: Awaited<ReturnType<EventListener['drain']>> = [];
     const mine = await waitFor(async () => {
       got.push(...(await listener.drain()).filter((e) => e.body.tenantId === gym.tenantId));

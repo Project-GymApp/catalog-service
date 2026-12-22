@@ -4,7 +4,6 @@ import { Proxy } from '../support/proxy';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/** Changes never wait for the broker; their events follow it back, in order, once. */
 describe('broker outage (US6)', () => {
   it('accepts changes with the broker down and publishes them when it returns', async () => {
     const mq = Proxy.for(process.env.TEST_AMQP_URL!);
@@ -21,7 +20,6 @@ describe('broker outage (US6)', () => {
       expect((await gym.call('PATCH', `/api/v1/plans/${plan.planId}`, { description: 'durante la caída' }, { 'If-Match': '"1"' })).status).toBe(200);
 
       await mq.up();
-      // Each drain takes only what arrived since the last: keep them all.
       const got: Awaited<ReturnType<EventListener['drain']>> = [];
       const mine = await waitFor(async () => {
         got.push(...(await listener.drain()).filter((e) => e.body.tenantId === gym.tenantId));

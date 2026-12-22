@@ -7,13 +7,6 @@ import { Metrics } from '../observability/metrics';
 import { PromotionSchedule } from './entities/promotion-schedule.entity';
 import { Promotion } from './entities/promotion.entity';
 
-/**
- * Announces promotions' starts and ends when they happen. Due rows are found across gyms in the untenanted schedule; each is
- * then claimed and announced inside its own gym's scope, in one transaction:
- * the claim (`announced_at`) and the outbox row commit together, and a row
- * already claimed - by an early end or another instance - is skipped. So each
- * start and end is announced exactly once.
- */
 const BATCH = 100;
 
 @Injectable()
@@ -42,7 +35,6 @@ export class PromotionScheduler {
     if (this.running) return;
     this.running = true;
     try {
-      // Rows another instance is claiming right now are left to it.
       const rows = await this.transaction.system((em) =>
         em
           .createQueryBuilder(PromotionSchedule, 's')
@@ -69,17 +61,12 @@ export class PromotionScheduler {
         { announcedAt: () => 'now()' },
       );
       if (claim.affected !== 1) return;
-      // The window's own moment - but never before the promotion existed: one
-      // created with a window already open started when it was created.
       const promotion = await em.findOne(Promotion, { select: { name: true, createdAt: true }, where: { id: due.promotionId } });
       const occurredAt = promotion && promotion.createdAt > due.dueAt ? promotion.createdAt : due.dueAt;
       await this.outbox.announce(em, {
         tenantId: due.tenantId,
         eventType: due.kind === 'START' ? 'catalog.promotion.started' : 'catalog.promotion.ended',
         actorStaffId: null,
-        // Dated when the window opened or closed, not when this pass noticed:
-        // a promotion ended early before its start was announced still reads
-        // started-then-ended in every trail.
         occurredAt,
         payload: due.kind === 'START' ? { promotionId: due.promotionId, name: promotion?.name ?? null } : { promotionId: due.promotionId },
       });

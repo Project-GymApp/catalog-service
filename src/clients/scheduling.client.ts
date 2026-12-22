@@ -12,11 +12,6 @@ import { Metrics } from '../observability/metrics';
 import { ActivityDto } from './dto/activity.dto';
 import { ServiceTokenClient } from './service-token.client';
 
-/**
- * C34: whether an activity a plan names is one of the gym's and open. Service token, the gym in
- * `X-Virtue-Tenant-Id`. One attempt; no answer refuses the plan write (`503`), never records it unchecked.
- * Called before any transaction opens.
- */
 @Injectable()
 export class SchedulingClient {
   private readonly log = new Logger('scheduling');
@@ -28,7 +23,6 @@ export class SchedulingClient {
     private readonly metrics: Metrics,
   ) {}
 
-  /** True when the activity is the gym's and ACTIVE; false when unknown, another gym's or archived. */
   async isActiveActivity(tenantId: string, activityId: string): Promise<boolean> {
     const base = this.config.get('SCHEDULING_BASE_URL', { infer: true });
     let res: AxiosResponse<unknown>;
@@ -41,7 +35,7 @@ export class SchedulingClient {
         }),
       );
     } catch (err) {
-      if (err instanceof ApiError) throw err; // no service token: Auth is down
+      if (err instanceof ApiError) throw err;
       this.metrics.call('scheduling', 'unavailable');
       this.log.warn('Scheduling unreachable', { detail: errorCode(err) });
       throw ApiError.dependencyUnavailable();

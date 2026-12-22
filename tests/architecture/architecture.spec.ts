@@ -1,10 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-/**
- * No DELETE anywhere in this service. Database access is held by
- * db-access.spec.ts.
- */
 const SRC = join(__dirname, '..', '..', 'src');
 const MIGRATIONS = join(__dirname, '..', '..', 'src', 'database', 'migrations', 'sql');
 

@@ -41,8 +41,8 @@ whose first statement fixes the gym (`set_config('virtue.tenant_id', ..., true)`
 security sees exactly one gym; `system(em => ...)` fixes none and is used only by the relay, the
 scheduler and readiness. Repositories and query builders come only from that `em`; nothing injects a
 repository or touches `DataSource` outside `src/database/` (`tests/architecture/db-access.spec.ts`).
-Writes are explicit `insert`/`update`, never `save()`. Hand-written SQL remains in two places, each
-commented: readiness's overdue check and the per-code advisory lock in promotions.
+Writes are explicit `insert`/`update`, never `save()`. Hand-written SQL remains in two places:
+readiness's overdue check and the per-code advisory lock in promotions.
 
 The data source starts in the background: the service answers `/health/live` with its database down and
 turns ready when it comes up, retrying from 1 s to 30 s.
@@ -59,6 +59,16 @@ its SQL file from `sql/` unchanged; history is TypeORM's `migrations` table.
    code; writes of one code take an advisory lock first so concurrent ones queue instead of
    deadlocking. `tests/integration/codes.spec.ts` races five creates.
 4. **An invalid code answered as "no promotion".** C8 refuses it, one way for every reason.
+
+## Reasons the code does not show
+
+The code carries no comments (constitution, Principle X). What a change here could break without noticing:
+
+- **`If-Match` is required on changes.** A read returns the row's version as an `ETag`; a change without it is `428`, so nobody overwrites a change they have not seen.
+- **Service tokens fail closed.** One token is cached per audience and renewed a minute early; concurrent callers share one request. With Auth down the cached token is used until it expires, then outbound calls answer `503`.
+- **Logs keep an allowlist of fields.** Anything not on the list is dropped, and the logger is given identifiers, never an event. A failed health check or a wrong setting is reported without its value: a driver error can name hosts and roles.
+- **A code that does not apply gets one answer whatever the reason,** so nobody learns why.
+- **`promotion_schedule` has no row-level policy** because the scheduler reads it across gyms; it holds identifiers and times only.
 
 ## Local development
 

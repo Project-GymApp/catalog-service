@@ -6,16 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SignJWT, exportJWK, exportPKCS8, generateKeyPair, jwtVerify, type KeyLike } from 'jose';
 
-/** The four codes this service checks. */
 export const ALL_PERMS = ['plans.read', 'plans.write', 'promotions.read', 'promotions.write'];
 
-/**
- * A stand-in for Auth's key set: one RS256 key, published as a JWKS on a local
- * port, and the two kinds of token Auth issues - service tokens and
- * staff sessions - so every token refusal can be tested exactly. Its token
- * endpoint verifies this service's `private_key_jwt` assertion against the
- * key pair written to `keyFile`.
- */
 export class TestIssuer {
   private constructor(
     private readonly key: KeyLike,
@@ -32,7 +24,6 @@ export class TestIssuer {
     const keyFile = join(mkdtempSync(join(tmpdir(), 'catalog-key-')), 'catalog.pem');
     writeFileSync(keyFile, await exportPKCS8(client.privateKey));
     const jwk = { ...(await exportJWK(publicKey)), kid: 'test-1', alg: 'RS256', use: 'sig' };
-    // Set once the server is listening; the handler only runs after that.
     const ref: { issuer?: TestIssuer } = {};
     const server = createServer((req, res) => {
       if (req.method === 'POST' && req.url === '/oauth/token') {
@@ -63,7 +54,6 @@ export class TestIssuer {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: token, token_type: 'Bearer', expires_in: 300 }));
   }
 
-  /** A service token as Auth issues it; every field overridable to build a wrong one. */
   service(opts: { aud?: string; scope?: string; expiresIn?: number; typ?: string; tokenUse?: string } = {}): Promise<string> {
     opts = { aud: 'catalog', scope: 'catalog:purchasable-terms catalog:branch-plans', ...opts };
     const now = Math.floor(Date.now() / 1000);
@@ -79,7 +69,6 @@ export class TestIssuer {
       .sign(this.key);
   }
 
-  /** A client session (013): `client`, and no staff, perms, audience or token_use. */
   clientSession(tenantId: string, clientId: string = randomUUID()): Promise<string> {
     return new SignJWT({ tenant: tenantId, client: clientId })
       .setProtectedHeader({ alg: 'RS256', typ: 'JWT', kid: 'test-1' })
@@ -90,7 +79,6 @@ export class TestIssuer {
       .sign(this.key);
   }
 
-  /** A staff session: no audience, no scope, no token_use. */
   session(tenantId: string, perms: string[] = ALL_PERMS, staffId: string = randomUUID()): Promise<string> {
     return new SignJWT({ tenant: tenantId, staff: staffId, perms })
       .setProtectedHeader({ alg: 'RS256', typ: 'JWT', kid: 'test-1' })
@@ -101,7 +89,6 @@ export class TestIssuer {
       .sign(this.key);
   }
 
-  /** An operator's token (015), as the console gets it from Auth. No route of this service takes one. */
   operatorToken(): Promise<string> {
     return new SignJWT({ token_use: 'operator', sid: randomUUID() })
       .setProtectedHeader({ alg: 'RS256', typ: 'op+jwt', kid: 'test-1' })

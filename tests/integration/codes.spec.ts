@@ -1,7 +1,6 @@
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** A code never overlaps itself - enforced by the database, under concurrency too. */
 const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
 
 describe('codes (US5)', () => {
@@ -22,7 +21,6 @@ describe('codes (US5)', () => {
       name: 'x', code: ' diciembre ', discountType: 'PERCENTAGE', discountValue: 5, startsAt: at(5), endsAt: at(20), planIds: [plan.planId],
     });
     expect([clash.status, clash.body.type]).toEqual([409, expect.stringMatching(/code-overlaps$/)]);
-    // Back to back is not an overlap: windows are [start, end).
     await gym.promotion([plan.planId], { code: 'Diciembre', startsAt: at(10), endsAt: at(20) });
   });
 

@@ -10,12 +10,6 @@ import { outboundTraceparent } from '../observability/correlation';
 import { Logger, errorCode } from '../observability/logging';
 import { BranchDto } from './dto/branch.dto';
 
-/**
- * Confirms a branch with Organization before a plan is offered there.
- * Forwards the staff member's session - the credential Organization accepts here, and where Organization takes the gym from. One attempt,
- * 2 s; no answer refuses the change rather than recording it unverified.
- * Called before any transaction opens.
- */
 @Injectable()
 export class OrganizationClient {
   private readonly log = new Logger('organization');
@@ -25,7 +19,6 @@ export class OrganizationClient {
     private readonly config: ConfigService<AppConfig, true>,
   ) {}
 
-  /** True when the branch exists in the session's gym and is ACTIVE. */
   async isActiveBranch(branchId: string, sessionToken: string): Promise<boolean> {
     const base = this.config.get('ORGANIZATION_BASE_URL', { infer: true });
     let res: AxiosResponse<unknown>;
@@ -46,7 +39,6 @@ export class OrganizationClient {
       this.log.warn('Organization refused the branch check', { detail: String(res.status) });
       throw ApiError.dependencyUnavailable();
     }
-    // An answer that cannot be read is Organization failing.
     try {
       return parseAs(BranchDto, res.data).status === 'ACTIVE';
     } catch {

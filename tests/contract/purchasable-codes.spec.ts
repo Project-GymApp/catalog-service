@@ -1,7 +1,6 @@
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** Sale terms with a code - several on one plan, one per sale, invalid refused one way. */
 const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
 
 describe('C8 with a code (US5)', () => {

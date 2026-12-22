@@ -2,15 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { HealthIndicatorService } from '@nestjs/terminus';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 
-/**
- * Ready when this service's own database answers and no promotion start or end
- * is more than 10 minutes overdue for announcing: a stuck
- * scheduler shows here. Organization and the broker
- * are not part of readiness. A failure carries no detail.
- */
 const OVERDUE = "interval '10 minutes'";
-// Raw SQL: one EXISTS answered straight from the table, the cheapest
-// question readiness can ask.
 
 @Injectable()
 export class DatabaseHealthIndicator {

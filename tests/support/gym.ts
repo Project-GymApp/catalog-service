@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { RunningService } from './service';
 import { ALL_PERMS } from './tokens';
 
-/** A gym with an owner's session, open branches at the Organization stand-in, and shortcuts. */
 export class Gym {
   readonly tenantId = randomUUID();
   readonly staffId = randomUUID();
@@ -28,7 +27,6 @@ export class Gym {
     return this.service.call(method, path, this.token, body, headers);
   }
 
-  /** Creates a plan, asserting 201; returns its view. */
   async plan(overrides: Record<string, unknown> = {}) {
     const res = await this.call('POST', '/api/v1/plans', {
       name: `Plan ${randomUUID().slice(0, 8)}`,
@@ -42,7 +40,6 @@ export class Gym {
     return res.body as { planId: string; branchIds: string[]; includedActivityIds: string[]; version: number; name: string; basePrice: number };
   }
 
-  /** Creates a promotion running now unless told otherwise; returns its view. */
   async promotion(planIds: string[], overrides: Record<string, unknown> = {}) {
     const res = await this.call('POST', '/api/v1/promotions', {
       name: 'Promo',
@@ -58,7 +55,6 @@ export class Gym {
     return res.body as { promotionId: string; code: string; version: number; state: string };
   }
 
-  /** Sale terms as Membership & Billing would ask for them. */
   async terms(planId: string, query: Record<string, string>, scope?: string) {
     const token = await this.service.issuer.service(scope ? { scope } : {});
     const qs = new URLSearchParams(query).toString();

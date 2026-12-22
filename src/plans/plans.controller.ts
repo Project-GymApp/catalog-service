@@ -9,7 +9,6 @@ import { UpdatePlanDto } from './dto/update-plan.dto';
 import type { PlanView } from './interfaces/plan-view.interface';
 import { PlansService } from './plans.service';
 
-/** The gym is always the session's. */
 @Controller('api/v1/plans')
 export class PlansController {
   constructor(private readonly plans: PlansService) {}

@@ -4,7 +4,6 @@ import { SessionGuard } from '../guards/session.guard';
 
 export const PERMISSION = 'virtue:permission';
 
-/** A session holding `code`. One decorator applies both guards, so neither can be forgotten. */
 export function RequiresPermission(code: string): MethodDecorator & ClassDecorator {
   return applyDecorators(SetMetadata(PERMISSION, code), UseGuards(SessionGuard, PermissionGuard));
 }

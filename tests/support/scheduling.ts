@@ -3,10 +3,6 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { decodeJwt } from 'jose';
 
-/**
- * A stand-in for Scheduling's C34: a service token for it with the scope, the gym in the header,
- * another gym's activity a 404. `down()` makes it unreachable.
- */
 export class FakeScheduling {
   private readonly activities = new Map<string, { tenantId: string; status: 'ACTIVE' | 'ARCHIVED' }>();
   private server?: Server;

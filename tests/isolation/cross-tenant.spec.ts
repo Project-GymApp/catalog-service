@@ -2,10 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/**
- * As gym A, every route against gym B's plans,
- * promotions and branches answers exactly as for identifiers that never existed.
- */
 describe('cross-tenant (US3)', () => {
   let service: RunningService;
   let a: Gym;

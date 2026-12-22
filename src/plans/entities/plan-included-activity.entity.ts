@@ -1,6 +1,5 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-/** `plan_included_activities` (migration 005): an activity a plan includes; switched off, never deleted. */
 @Entity('plan_included_activities')
 export class PlanIncludedActivity {
   @PrimaryColumn('uuid') planId!: string;

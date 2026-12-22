@@ -2,7 +2,6 @@ import { asOwner, outbox } from '../support/db';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** The catalog evolves; nothing is deleted; edits do not collide. */
 describe('plan lifecycle (US4)', () => {
   let service: RunningService;
   let gym: Gym;

@@ -3,7 +3,6 @@ import { asOwner } from '../support/db';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** 014 US6: a plan names the activities it includes, each checked with Scheduling (C34). */
 describe('a plan\'s included activities', () => {
   let service: RunningService;
   let gym: Gym;
@@ -40,7 +39,6 @@ describe('a plan\'s included activities', () => {
   it('switches a removed activity off, never deletes it, and announces what changed', async () => {
     const [kept, dropped] = [gym.activity(), gym.activity()];
     const plan = await gym.plan({ includedActivityIds: [kept, dropped] });
-    // One archived since stays: only additions are checked.
     service.scheduling.archive(kept);
     const res = await change(plan.planId, 1, { includedActivityIds: [kept] });
     expect([res.status, res.body.includedActivityIds]).toEqual([200, [kept]]);

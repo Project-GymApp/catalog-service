@@ -1,7 +1,6 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 import { numericTransformer } from '../../database/numeric.transformer';
 
-/** `plans` (migration 002). `nameKey` is `lower(btrim(name))`, enforced by the table. */
 @Entity('plans')
 export class Plan {
   @PrimaryColumn('uuid') id!: string;

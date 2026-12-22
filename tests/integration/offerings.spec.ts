@@ -3,7 +3,6 @@ import { asOwner } from '../support/db';
 import { Gym } from '../support/gym';
 import { RunningService } from '../support/service';
 
-/** A branch is confirmed with Organization before a plan is offered there. */
 describe('offerings (US1)', () => {
   let service: RunningService;
   let gym: Gym;

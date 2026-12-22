@@ -1,11 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-/**
- * Every event this service publishes is one Audit already records, with
- * the payload fields Audit reads. Read from Audit's own repository - a missing
- * repository fails, never skips.
- */
 const AUDIT = process.env.AUDIT_REPO ?? resolve(__dirname, '..', '..', '..', 'audit-service');
 const PUBLISHED: Record<string, string[]> = {
   'catalog.plan.created': ['planId', 'name'],

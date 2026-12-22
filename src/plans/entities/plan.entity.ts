@@ -12,6 +12,7 @@ export class Plan {
   @Column('varchar', { length: 5 }) durationUnit!: string;
   @Column('numeric', { precision: 12, scale: 2, transformer: numericTransformer }) basePrice!: number;
   @Column('varchar', { length: 8, default: 'ACTIVE' }) status!: 'ACTIVE' | 'ARCHIVED';
+  @Column('boolean', { default: true }) shownOnPage!: boolean;
   @Column('int', { default: 1 }) version!: number;
   @Column('timestamptz', { default: () => 'now()' }) createdAt!: Date;
   @Column('timestamptz', { default: () => 'now()' }) updatedAt!: Date;

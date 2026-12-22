@@ -28,6 +28,7 @@ describe('C8 and C9 (US2)', () => {
       durationValue: 1,
       durationUnit: 'MONTH',
       basePrice: 120000,
+      shownOnPage: true,
       offeredBranchIds: [a, b].sort(),
       includedActivityIds: [yoga],
       promotion: null,

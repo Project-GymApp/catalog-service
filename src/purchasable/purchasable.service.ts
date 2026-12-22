@@ -58,6 +58,7 @@ export class PurchasableService {
           durationValue: plan.durationValue,
           durationUnit: plan.durationUnit,
           basePrice: plan.basePrice,
+          shownOnPage: plan.shownOnPage,
           offeredBranchIds: branches,
           includedActivityIds: activities.map((a) => a.activityId),
           promotion,

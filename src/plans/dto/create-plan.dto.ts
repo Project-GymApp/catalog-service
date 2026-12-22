@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsBoolean, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Money } from '../../common/validators/money';
 import { Trim } from '../../common/validators/trim';
 import { DURATION_UNITS, type DurationUnit } from '../interfaces/duration-unit.interface';
@@ -12,4 +12,5 @@ export class CreatePlanDto {
   @Money() basePrice!: number;
   @IsArray() @ArrayUnique() @ArrayMaxSize(100) @IsUUID('all', { each: true }) branchIds!: string[];
   @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(100) @IsUUID('all', { each: true }) includedActivityIds?: string[];
+  @IsOptional() @IsBoolean() shownOnPage?: boolean;
 }

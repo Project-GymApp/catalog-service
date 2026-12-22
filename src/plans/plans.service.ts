@@ -80,6 +80,7 @@ export class PlansService {
             durationValue: dto.durationValue,
             durationUnit: dto.durationUnit,
             basePrice: dto.basePrice,
+            shownOnPage: dto.shownOnPage ?? true,
           })
           .setParameter('name', dto.name)
           .execute();
@@ -122,6 +123,7 @@ export class PlansService {
         if ((dto.durationValue !== undefined && dto.durationValue !== row.durationValue) ||
             (dto.durationUnit !== undefined && dto.durationUnit !== row.durationUnit)) changed.push('duration');
         if (dto.basePrice !== undefined && dto.basePrice !== row.basePrice) changed.push('basePrice');
+        if (dto.shownOnPage != null && dto.shownOnPage !== row.shownOnPage) changed.push('shownOnPage');
 
         if (dto.basePrice !== undefined && dto.basePrice < row.basePrice) {
           await assertAboveFixedDiscounts(em, planId, dto.basePrice);
@@ -169,6 +171,7 @@ export class PlansService {
         if (dto.durationValue != null) set.durationValue = dto.durationValue;
         if (dto.durationUnit != null) set.durationUnit = dto.durationUnit;
         if (dto.basePrice != null) set.basePrice = dto.basePrice;
+        if (dto.shownOnPage != null) set.shownOnPage = dto.shownOnPage;
         await em
           .createQueryBuilder()
           .update(Plan)
@@ -243,6 +246,7 @@ export class PlansService {
       status: r.status,
       branchIds: links.filter((l) => l.planId === r.id).map((l) => l.branchId),
       includedActivityIds: activities.filter((a) => a.planId === r.id).map((a) => a.activityId),
+      shownOnPage: r.shownOnPage,
       version: r.version,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),

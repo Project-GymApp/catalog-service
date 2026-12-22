@@ -8,6 +8,7 @@ export interface PlanView {
   status: 'ACTIVE' | 'ARCHIVED';
   branchIds: string[];
   includedActivityIds: string[];
+  shownOnPage: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;

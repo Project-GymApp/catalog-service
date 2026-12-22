@@ -33,7 +33,7 @@ export class Metrics {
     registers: [this.registry],
   });
 
-  call(dependency: 'scheduling' | 'auth', outcome: 'ok' | 'refused' | 'unavailable'): void {
+  call(dependency: 'scheduling' | 'auth' | 'organization', outcome: 'ok' | 'refused' | 'unavailable'): void {
     this.calls.inc({ dependency, outcome });
   }
 

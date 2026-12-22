@@ -1,6 +1,8 @@
 import { type DynamicModule, type INestApplication, type INestApplicationContext, Module, type Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { PagePlansModule } from './page-plans/page-plans.module';
 import { PlansModule } from './plans/plans.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { PurchasableModule } from './purchasable/purchasable.module';
@@ -13,7 +15,7 @@ import { SharedModule } from './shared.module';
 import { HealthModule } from './health/health.module';
 import { correlationMiddleware } from './observability/correlation';
 
-export const API_MODULES: Type[] = [PlansModule, PromotionsModule, PurchasableModule];
+export const API_MODULES: Type[] = [PlansModule, PromotionsModule, PurchasableModule, PagePlansModule];
 export const MANAGEMENT_MODULES: Type[] = [HealthModule];
 
 export function createCore(env: NodeJS.ProcessEnv = process.env): Promise<INestApplicationContext> {
@@ -31,7 +33,8 @@ export async function serve(core: INestApplicationContext, ports?: { application
   };
   const open = async (modules: Type[], port: number, problemDetails: boolean): Promise<INestApplication> => {
     const root: DynamicModule = { module: ListenerModule, imports: [SharedModule.from(core), ...modules] };
-    const app = await NestFactory.create(root, { logger: false, abortOnError: false });
+    const app = await NestFactory.create<NestExpressApplication>(root, { logger: false, abortOnError: false });
+    app.set('trust proxy', config.get('TRUSTED_PROXIES', { infer: true }));
     app.use(correlationMiddleware);
     app.useGlobalPipes(validationPipe());
     if (problemDetails) app.useGlobalFilters(new ApiErrorFilter());

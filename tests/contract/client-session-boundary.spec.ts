@@ -15,7 +15,7 @@ function documented(): string[] {
     const method = /^ {4}(get|post|put|patch|delete):/.exec(line);
     if (method) routes.push(`${method[1]} ${current}`);
   }
-  return routes.filter((r) => r.includes(' /api/v1/'));
+  return routes.filter((r) => r.includes(' /api/v1/') && r !== 'get /api/v1/page-plans');
 }
 
 describe('contract: client sessions stop at the staff boundary (013 R-902)', () => {

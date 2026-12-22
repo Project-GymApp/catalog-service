@@ -8,6 +8,11 @@ import { SignJWT, exportJWK, exportPKCS8, generateKeyPair, jwtVerify, type KeyLi
 
 export const ALL_PERMS = ['plans.read', 'plans.write', 'promotions.read', 'promotions.write'];
 
+const GRANTS: Record<string, string> = {
+  scheduling: 'scheduling:activity-read',
+  organization: 'organization:public-page organization:branches-list',
+};
+
 export class TestIssuer {
   private constructor(
     private readonly key: KeyLike,
@@ -49,8 +54,10 @@ export class TestIssuer {
     } catch {
       return void res.writeHead(401).end();
     }
-    if (form.get('audience') !== 'scheduling') return void res.writeHead(403).end();
-    const token = await this.service({ aud: 'scheduling', scope: 'scheduling:activity-read' });
+    const audience = form.get('audience') ?? '';
+    const scope = GRANTS[audience];
+    if (!scope) return void res.writeHead(403).end();
+    const token = await this.service({ aud: audience, scope });
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: token, token_type: 'Bearer', expires_in: 300 }));
   }
 

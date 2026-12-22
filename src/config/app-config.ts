@@ -26,6 +26,9 @@ export class AppConfig {
   @IsString() @MinLength(1) CATALOG_SERVICE_KEY_FILE!: string;
   @IsString() @MinLength(1) CATALOG_SERVICE_KEY_ID!: string;
 
+  @IsString() @MinLength(1) TRUSTED_PROXIES = 'loopback';
+  @PositiveInt() PUBLIC_READS_PER_SOURCE_HOUR = 600;
+
   @Port() APP_PORT = 8086;
   @Port() MANAGEMENT_PORT = 8186;
 }

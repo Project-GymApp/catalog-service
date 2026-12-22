@@ -1,11 +1,11 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { isUUID } from 'class-validator';
-import { jwtVerify } from 'jose';
 import { setContextTenant } from '../../observability/correlation';
 import { Keys } from '../../security/keys.service';
 import { ApiError } from '../errors/api-error';
 import type { Session } from '../interfaces/session.interface';
+import { verifySession } from '../verify-session';
 
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -13,27 +13,12 @@ export class SessionGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<Request & { auth?: Session }>();
-    const token = /^Bearer ([A-Za-z0-9._-]+)$/.exec(req.header('authorization') ?? '')?.[1];
-    if (!token) throw ApiError.unauthorized();
-
-    let payload;
-    try {
-      ({ payload } = await jwtVerify(token, this.keys.jwks, {
-        algorithms: ['RS256'],
-        issuer: 'virtue-auth',
-        clockTolerance: 30,
-        requiredClaims: ['exp'],
-      }));
-    } catch {
-      throw ApiError.unauthorized();
-    }
-    const { tenant, staff, perms, token_use: tokenUse } = payload as Record<string, unknown>;
-    if (tokenUse !== undefined) throw ApiError.unauthorized();
-    if (typeof tenant !== 'string' || !isUUID(tenant, 'loose')) throw ApiError.unauthorized();
+    const { token, tenantId, payload } = await verifySession(this.keys, req);
+    const { staff, perms } = payload;
     if (typeof staff !== 'string' || !isUUID(staff, 'loose')) throw ApiError.unauthorized();
 
     req.auth = {
-      tenantId: tenant.toLowerCase(),
+      tenantId,
       staffId: staff.toLowerCase(),
       perms: Array.isArray(perms) ? perms.filter((p): p is string => typeof p === 'string') : [],
       token,

@@ -55,7 +55,7 @@ export class RunningService {
     });
     const text = await res.text();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return { status: res.status, body: (text ? JSON.parse(text) : undefined) as any, etag: res.headers.get('etag') };
+    return { status: res.status, body: (text ? JSON.parse(text) : undefined) as any, etag: res.headers.get('etag'), headers: res.headers };
   }
 
   async stop(): Promise<void> {

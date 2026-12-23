@@ -26,7 +26,14 @@ empty to them. An architecture test forbids any other route to the database.
 `catalog_app` holds `SELECT`, `INSERT` and `UPDATE` only. Whoever holds the owner credential can still
 change rows; keep it out of the running service, which uses it only to migrate.
 
-## Prices are commercially sensitive
+## A gym may publish its plans
 
-A competitor's prices and promotions are what row-level security protects here. Every tenant table forces
+`GET /public/v1/gyms/{slug}/plans` asks for no session. It answers only for a gym whose page is on, asked of
+Organization each time, with the active plans marked `shownOnPage` and what the page shows of them: no
+promotion, no archived plan, nothing of who changed what. A page that is off and a code nobody has answer
+alike. The limit per address is in memory, per instance, and believes only `TRUSTED_PROXIES`.
+
+## The rest is commercially sensitive
+
+What a gym does not publish, its promotions above all, is what row-level security protects here. Every tenant table forces
 it; the two untenanted tables hold identifiers, times and outgoing envelopes only.

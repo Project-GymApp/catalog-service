@@ -14,7 +14,7 @@ NestJS 11 on Node 24 · PostgreSQL through TypeORM 1.1 (own `DataSource`, no `@n
 
 | Port | Surface |
 |---|---|
-| `8086` | `/api/v1/plans`, `/api/v1/promotions` (staff sessions, four permissions) · `/internal/v1/plans/{id}/purchasable-terms` (C8), `/internal/v1/branches/{id}/plans` (C9) - C21 service tokens |
+| `8086` | `/api/v1/plans`, `/api/v1/promotions` (staff sessions, four permissions) · `/internal/v1/plans/{id}/purchasable-terms` (C8), `/internal/v1/branches/{id}/plans` (C9) - C21 service tokens · `/public/v1/gyms/{slug}/plans` (017, no session, limited per source) and the same list as `/api/v1/page-plans` for any session of the gym |
 | `8186` | `/health/live`, `/health/ready` (own database; no promotion start or end overdue), `/metrics` |
 
 ```text
@@ -22,6 +22,7 @@ src/
   plans/          plans and offerings; price floor against fixed discounts
   promotions/     promotions as codes; promotion.scheduler announcing starts and ends
   purchasable/    C8 and C9
+  page-plans/     the plans a gym shows on its page (017)
   clients/        Organization's C5, forwarding the staff session; its answer validated (dto/)
   common/         guards (staff sessions, @RequiresPermission, C21 service tokens), filters, pipes,
                   validators, parseAs, request interfaces
@@ -101,6 +102,7 @@ test reads `AUDIT_REPO` (default sibling); a missing repository fails it.
 | C8 | under 1 s |
 | Promotion start/end announced | within one scheduler interval (`SCHEDULER_INTERVAL_MS`, 60 s) |
 | Organization (C5) | 2 s, one attempt; no answer refuses the change |
+| Reads of a gym's page | `PUBLIC_READS_PER_SOURCE_HOUR` per address, 600; counted in memory, per instance |
 | Codes | 3-30 letters, digits, hyphens; case and surrounding spaces ignored |
 
 Operations: [`docs/operations.md`](docs/operations.md). Security notes: [`SECURITY.md`](SECURITY.md).
